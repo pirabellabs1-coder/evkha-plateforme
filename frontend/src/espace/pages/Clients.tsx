@@ -23,8 +23,16 @@ import {
   Squelette,
   Vide,
 } from "../composants/Interface";
+import { ZoneDepot } from "../composants/Televersement";
 
-const VIDE = { raison_sociale: "", secteur: "", pays: "", ville: "" };
+const VIDE = {
+  raison_sociale: "",
+  secteur: "",
+  pays: "",
+  ville: "",
+  couleur_principale: "",
+  couleur_secondaire: "",
+};
 
 export function Clients() {
   const { data: moi } = useMoi();
@@ -33,6 +41,10 @@ export function Clients() {
   const [ouvert, setOuvert] = useState(false);
   const [saisie, setSaisie] = useState(VIDE);
   const [erreur, setErreur] = useState("");
+  // Le logo du client, choisi AVANT la création et déposé juste après : la
+  // route du logo a besoin de la fiche (30/11/2026 — « on ne voit pas où
+  // ajouter les logos » à l'ajout d'un client).
+  const [logo, setLogo] = useState<File | null>(null);
 
   const peutGerer = peut(moi, "gerer_clients_finaux");
 
@@ -42,16 +54,30 @@ export function Clients() {
   });
 
   const creation = useMutation({
-    mutationFn: () =>
-      espaceApi.creerClientFinal({
+    mutationFn: async () => {
+      const client = await espaceApi.creerClientFinal({
         raison_sociale: saisie.raison_sociale.trim(),
         secteur: saisie.secteur.trim(),
         pays: saisie.pays.trim(),
         ville: saisie.ville.trim(),
-      }),
+        couleur_principale: saisie.couleur_principale.trim(),
+        couleur_secondaire: saisie.couleur_secondaire.trim(),
+      });
+      // La fiche existe : un logo refusé ne la défait pas, il se redépose
+      // depuis la fiche, où l'on arrive de toute façon.
+      if (logo) {
+        try {
+          await espaceApi.deposerLogoClient(client.id, logo);
+        } catch {
+          /* la fiche affiche son dépôt de logo, vide */
+        }
+      }
+      return client;
+    },
     onSuccess: (client) => {
       setErreur("");
       setSaisie(VIDE);
+      setLogo(null);
       void cache.invalidateQueries({ queryKey: ["espace", "clients"] });
       // On arrive sur la fiche : c'est là qu'on ajoute la première marque et
       // qu'on lance la première étude. Rester sur la liste ferait chercher le
@@ -117,6 +143,49 @@ export function Clients() {
             />
             <Champ libelle="Pays" {...champ("pays")} />
             <Champ libelle="Ville ou zone" {...champ("ville")} />
+            <fieldset className="questions" style={{ border: 0, padding: 0, margin: 0 }}>
+              <legend className="champ-libelle">Logo et couleurs du client</legend>
+              <p className="champ-aide" style={{ marginTop: 0 }}>
+                Ils habillent tous les documents commandés pour ce client. Facultatifs, et
+                modifiables ensuite sur sa fiche.
+              </p>
+              {logo ? (
+                <div className="champ">
+                  <span className="champ-libelle">Logo du client</span>
+                  <span>{logo.name}</span>
+                  <button
+                    type="button"
+                    className="bouton bouton-discret bouton-sm"
+                    style={{ alignSelf: "flex-start" }}
+                    onClick={() => setLogo(null)}
+                  >
+                    Retirer
+                  </button>
+                </div>
+              ) : (
+                <ZoneDepot
+                  libelle="Logo du client"
+                  aide="PNG ou JPEG, 2 Mo maximum."
+                  accepte="image/png,image/jpeg"
+                  tailleMax={2 * 1024 * 1024}
+                  onDeposer={(fichier) => setLogo(fichier)}
+                />
+              )}
+              <div className="grille-champs">
+                <Champ
+                  libelle="Couleur principale"
+                  placeholder="#1B3A8C"
+                  pattern="^#[0-9A-Fa-f]{6}$"
+                  {...champ("couleur_principale")}
+                />
+                <Champ
+                  libelle="Couleur secondaire"
+                  placeholder="#D7262E"
+                  pattern="^#[0-9A-Fa-f]{6}$"
+                  {...champ("couleur_secondaire")}
+                />
+              </div>
+            </fieldset>
             <div style={{ display: "flex", gap: "var(--e-4)" }}>
               <button
                 type="submit"

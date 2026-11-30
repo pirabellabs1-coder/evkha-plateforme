@@ -55,6 +55,25 @@ def test_une_fiche_ordinaire_se_cree(abonne: Abonne) -> None:
     assert (client.secteur, client.pays, client.ville) == ("Produits du terroir", "France", "Lyon")
 
 
+def test_les_couleurs_se_saisissent_des_l_ajout(abonne: Abonne) -> None:
+    """30/11/2026 : « à l'ajout d'un client, on ne voit pas où ajouter ses
+    marques, ses logos ». Les couleurs se saisissent dès la création, avec le
+    même contrôle qu'à la correction de la fiche."""
+    reponse = _creer(abonne, {
+        "raison_sociale": "GramGold", "couleur_principale": "#C9A227",
+        "couleur_secondaire": "#0F1B2D",
+    })
+    assert reponse.status_code == 201
+    client = ClientFinal.objects.get()
+    assert (client.couleur_principale, client.couleur_secondaire) == ("#C9A227", "#0F1B2D")
+
+
+def test_une_couleur_mal_ecrite_est_refusee_a_l_ajout(abonne: Abonne) -> None:
+    reponse = _creer(abonne, {"raison_sociale": "GramGold", "couleur_principale": "doré"})
+    assert reponse.status_code == 400
+    assert not ClientFinal.objects.exists()
+
+
 def test_un_doublon_rend_409(abonne: Abonne) -> None:
     _creer(abonne, {"raison_sociale": "SUN TZU"})
     assert _creer(abonne, {"raison_sociale": "SUN TZU"}).status_code == 409

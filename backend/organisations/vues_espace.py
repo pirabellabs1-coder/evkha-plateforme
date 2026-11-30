@@ -1138,6 +1138,13 @@ def clients_finaux(
     refus = _refus_de_logo(organisation, valeurs["logo_url"], "", LIBELLES_CLIENT["logo_url"])
     if refus is not None:
         return refus
+    # Les couleurs se saisissent désormais dès « Ajouter un client » (30/11/2026) :
+    # même contrôle qu'à la correction de la fiche — un hexadécimal que le
+    # rendu sait lire, ou rien.
+    for couleur in COULEURS_CLIENT:
+        valeurs[couleur], refus = _couleur_de_la_charge(charge, couleur)
+        if refus is not None:
+            return refus
     if not valeurs["raison_sociale"]:
         return _refus("Le nom du client est obligatoire.", "champ_manquant", 400)
     raison_sociale = valeurs["raison_sociale"]
