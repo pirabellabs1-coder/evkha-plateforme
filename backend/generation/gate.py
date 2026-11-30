@@ -944,6 +944,12 @@ def _check_reserves_de_travail(job: GenerationJob) -> list[GateFailure]:
 
     failures: list[GateFailure] = []
     for chapter in job.chapters.filter(status=ChapterStatus.DONE):
+        # La fiche projet (chapitre 0) ne part jamais chez le client
+        # (`rendu_word.depuis_json.pour_le_client`) : une réserve y est une
+        # note de travail À SA PLACE. Régénération GramGold `35104cfa`
+        # (30/11/2026) : bloquée sur la fiche projet, à tort.
+        if chapter.chapter_number == 0:
+            continue
         for extrait in reserves_du_livrable(chapter.content or "")[:3]:
             failures.append(GateFailure(
                 check="reserve_de_travail",

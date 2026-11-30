@@ -142,3 +142,23 @@ def test_un_identifiant_ne_recoit_aucune_espace() -> None:
     for identifiant in ("lingot_1kg", "prix_or_10g", "ca_2026_100000"):
         assert reparer_texte(identifiant, prose=False) == identifiant
 
+
+@pytest.mark.django_db
+def test_la_fiche_projet_n_est_pas_jugee() -> None:
+    """Elle ne part jamais chez le client : une réserve y est à sa place
+    (régénération GramGold `35104cfa`, bloquée à tort le 30/11/2026)."""
+    from generation.gate import _check_reserves_de_travail
+
+    class _Fiche:
+        chapter_number = 0
+        content = "Rémunération du dirigeant : à trancher avec l'expert-comptable."
+
+    class _Qs:
+        def filter(self, **_: object) -> list[_Fiche]:
+            return [_Fiche()]
+
+    class _Job:
+        chapters = _Qs()
+
+    assert _check_reserves_de_travail(_Job()) == []  # type: ignore[arg-type]
+
