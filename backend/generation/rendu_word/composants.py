@@ -1125,6 +1125,23 @@ def tableau(
 # ── 6. Graphique ─────────────────────────────────────────────────────────────
 
 
+#: Côté du carré où tient la photo du porteur : présente sans dominer la page.
+COTE_PORTRAIT_EMU = int(4.5 * 360_000)
+
+
+def portrait(document: DocumentWord, palette: Palette, octets: bytes) -> None:
+    """La photo du porteur, centrée sous le bandeau de son chapitre
+    (GramGold `e24f20dd`, 30/11/2026 — `generation.portrait`)."""
+    from docx.shared import Emu  # noqa: PLC0415
+
+    from .logo import taille_dans_un_carre  # noqa: PLC0415
+
+    largeur, hauteur = taille_dans_un_carre(octets, COTE_PORTRAIT_EMU)
+    p = document.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.add_run().add_picture(io.BytesIO(octets), width=Emu(largeur), height=Emu(hauteur))
+
+
 def graphique(
     document: DocumentWord, palette: Palette, png: bytes, titre: str = "", source: str = ""
 ) -> None:

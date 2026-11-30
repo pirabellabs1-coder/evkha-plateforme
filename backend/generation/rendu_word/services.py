@@ -176,6 +176,14 @@ def produire_docx(
         else:
             logo_introuvable = str(marque["logo_url"])
 
+    # La photo du porteur, que le dossier fournit et que rien ne posait
+    # (GramGold `e24f20dd`, 30/11/2026 — `generation.portrait`).
+    from ..portrait import portrait_du_porteur, poser_dans_l_etude  # noqa: PLC0415
+
+    photo = portrait_du_porteur(job, str(marque.get("logo_url") or ""))
+    if not poser_dans_l_etude(etude, photo) and photo.demandee:
+        _log.warning("Job %s : photo du porteur demandée, non posée — %s", job.id, photo.motif)
+
     cible = destination or _repertoire_de_sortie() / f"{job.id}.docx"
     rendre_etude(etude, cible)
 

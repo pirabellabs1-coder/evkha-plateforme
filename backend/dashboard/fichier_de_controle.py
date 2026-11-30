@@ -103,6 +103,17 @@ def sections(job: GenerationJob) -> list[tuple[str, list[list[str]], list[str]]]
         ["Chapitre", "Renvoi vers", "Phrase du document"],
     ))
 
+    from generation.portrait import portrait_du_porteur  # noqa: PLC0415
+
+    # « Ni logo ni photo du porteur, alors qu'on les a donnés » (GramGold) :
+    # une photo demandée mais non posée se dit ici.
+    photo = portrait_du_porteur(job)
+    rendu.append((
+        "Photo du porteur demandée et non posée",
+        [[photo.nom or "—", photo.motif]] if photo.demandee and photo.octets is None else [],
+        ["Image", "Raison"],
+    ))
+
     pieces = [
         [p.nom, p.get_statut_display(), p.motif or ""]
         for p in job.documents_client.defer("texte")

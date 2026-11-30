@@ -274,6 +274,10 @@ def _rendre_bloc(
         # La ligne qui tient la place d'une figure déjà posée plus haut
         # (`assemblage._renvoi`) : la prose qui l'annonce trouve à qui parler.
         composants.legende(document, palette, bloc["texte"])
+    elif type_bloc == "portrait":
+        # La photo du porteur, chargée par `generation.portrait` : les octets
+        # voyagent comme ceux du logo (`etude["logo"]`).
+        composants.portrait(document, palette, bloc["octets"])
     elif type_bloc == "saut":
         composants.saut_de_page(document)
     else:
