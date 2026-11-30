@@ -63,6 +63,10 @@ CORRECTIFS_DU_28_OCTOBRE: list[str] = [
     "Un jugement se CHIFFRE",
     "tient compte de la MARGE de chaque offre",
     "Volume de ventes et chiffre d'affaires sont DEUX grandeurs",
+    # Relecture du business plan GramGold `e24f20dd` (30/11/2026).
+    "AUCUN FAIT QUI NE SOIT DANS LE DOSSIER",
+    "Deux sociétés d'un même groupe",
+    "ni aucune note de travail",
 ]
 
 #: La contradiction levée le soir du 28/10/2026 : « formule par formule » ne

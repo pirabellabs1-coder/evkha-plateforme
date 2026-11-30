@@ -84,6 +84,16 @@ def sections(job: GenerationJob) -> list[tuple[str, list[list[str]], list[str]]]
         ["Demande", "Chapitre", "Attendu"],
     ))
 
+    from generation.faits_a_verifier import faits_du_livrable  # noqa: PLC0415
+
+    # « L'outil invente des faits » (GramGold, 30/11/2026) : chaque nom et
+    # chaque affirmation d'avancement que le dossier ne contient pas.
+    rendu.append((
+        "Noms et affirmations introuvables dans le dossier",
+        [[str(f.chapitre), f.element, f.phrase] for f in faits_du_livrable(job)],
+        ["Chapitre", "Élément", "Phrase du document"],
+    ))
+
     pieces = [
         [p.nom, p.get_statut_display(), p.motif or ""]
         for p in job.documents_client.defer("texte")

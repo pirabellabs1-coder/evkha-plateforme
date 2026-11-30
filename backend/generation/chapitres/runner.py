@@ -1625,6 +1625,31 @@ REGLES_DE_FOND = (
     "montre le marché ? qu'est-ce que cela signifie pour ce projet ? quel "
     "ordre de grandeur retenir ? quelle décision en découle ? Un chapitre "
     "qui s'arrête à la première n'a fait que le quart du travail.\n"
+    # Business plan GramGold `e24f20dd` (30/11/2026), relu par la gérante :
+    # « l'outil invente des faits — c'est le plus grave pour un document
+    # envoyé à des banques ». Une personne inexistante (« Rony »), AssasLab
+    # (l'incubateur) présenté comme auteur des études, « faisabilité
+    # confirmée » pour un fabricant seulement contacté, des banques « déjà
+    # consultées », six groupes de concurrents comptés comme huit acteurs
+    # indépendants (filiales ignorées). Aucun de ces faits n'était dans le
+    # brief, les documents ou les sources.
+    "- AUCUN FAIT QUI NE SOIT DANS LE DOSSIER. Une personne, une entreprise, "
+    "un partenaire, un lien entre sociétés (filiale, groupe, actionnaire), la "
+    "ville ou le nombre d'agences d'un concurrent, l'état d'avancement d'une "
+    "démarche (« faisabilité confirmée », « banques consultées », « inclus "
+    "dans l'offre », « connexion prévue ») ne s'écrit que s'il figure dans le "
+    "brief, les documents du porteur ou une source du socle — et TEL QU'IL Y "
+    "FIGURE : un partenaire contacté n'est pas un partenaire qui a confirmé, "
+    "un incubateur qui accompagne n'est pas l'auteur des études, un montant "
+    "« évoqué » n'est pas un montant décidé. Deux sociétés d'un même groupe "
+    "se comptent comme un seul groupe. Ce que le dossier ne dit pas, tu ne "
+    "l'écris pas.\n"
+    # Même relecture : douze « à confirmer » et une annexe de suivi interne
+    # dans le document client (`generation.reserves`).
+    "- Le document est écrit pour son lecteur, au nom du porteur : JAMAIS "
+    "« à confirmer », « à trancher », « données indisponibles », ni aucune "
+    "note de travail, de suivi ou de statut. Ce qui n'est pas établi ne "
+    "s'écrit pas ; ce qui est établi s'affirme.\n"
     # « Une note ne doit jamais etre attribuee parce que l'acteur SEMBLE
     # premium. » Une note sans echelle n'est pas une mesure, c'est une
     # impression — et une impression chiffree trompe plus qu'une impression
