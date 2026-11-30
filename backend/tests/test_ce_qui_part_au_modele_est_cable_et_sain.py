@@ -67,6 +67,8 @@ CORRECTIFS_DU_28_OCTOBRE: list[str] = [
     "AUCUN FAIT QUI NE SOIT DANS LE DOSSIER",
     "Deux sociétés d'un même groupe",
     "ni aucune note de travail",
+    "est NOTRE estimation",
+    "La TAILLE d'une population n'est pas l'OBJECTIF du porteur",
 ]
 
 #: La contradiction levée le soir du 28/10/2026 : « formule par formule » ne

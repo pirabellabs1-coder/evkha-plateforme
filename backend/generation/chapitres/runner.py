@@ -1644,6 +1644,23 @@ REGLES_DE_FOND = (
     "« évoqué » n'est pas un montant décidé. Deux sociétés d'un même groupe "
     "se comptent comme un seul groupe. Ce que le dossier ne dit pas, tu ne "
     "l'écris pas.\n"
+    # Même relecture : « le marché de 16 000 M€ en hausse de 30 % n'existe dans
+    # aucune source », repris sept fois. Le socle le portait comme une
+    # ESTIMATION par triangulation ; les chapitres l'écrivaient « (Infonet,
+    # 2025) », comme un chiffre publié. Et « nous visons 4 000 conseillers »
+    # — la population des CGP de France — là où l'objectif du porteur était
+    # 85 prescripteurs à cinq ans.
+    "- Une valeur `estimee` des données de référence est NOTRE estimation : "
+    "écris-la comme telle (« nous estimons ce marché à… »), avec sa méthode en "
+    "une phrase, et ne lui attache JAMAIS une source entre parenthèses — la "
+    "source a fourni les éléments du calcul, pas le résultat. Un taux "
+    "d'évolution (« en hausse de 30 % ») ne s'écrit que s'il figure dans les "
+    "données de référence ou le dossier.\n"
+    "- La TAILLE d'une population n'est pas l'OBJECTIF du porteur. Le nombre "
+    "de clients, de prescripteurs ou de points de vente que le projet vise "
+    "vient du brief ou du prévisionnel, et lui seul : « 4 000 conseillers "
+    "exercent en France » est un marché, « 85 prescripteurs à cinq ans » est "
+    "un objectif — ne remplace jamais l'un par l'autre.\n"
     # Même relecture : douze « à confirmer » et une annexe de suivi interne
     # dans le document client (`generation.reserves`).
     "- Le document est écrit pour son lecteur, au nom du porteur : JAMAIS "
@@ -2646,6 +2663,7 @@ def construire_prompt_chapitre(
     # elle rejoint la partie mise en cache. Rien pour un dossier créé avant sa
     # mise en service (`memoire_active` faux).
     from ..memoire.services import memoire_du_job  # noqa: PLC0415
+    from ..regles_juridiques import bloc_des_regles  # noqa: PLC0415
     from ..reserves import brief_sans_reserves  # noqa: PLC0415
 
     memoire = memoire_du_job(chapter.job)
@@ -2660,6 +2678,11 @@ def construire_prompt_chapitre(
         "BRIEF_CLIENT :\n" + json.dumps(
             brief_sans_reserves(variables)[0], ensure_ascii=False, sort_keys=True
         ),
+        # Les règles fiscales et juridiques vérifiées que CE dossier appelle
+        # (forme juridique, secteur) : appliquées, jamais déduites — GramGold
+        # `e24f20dd` (30/11/2026), micro-entreprise pour une SASU, ACRE sans
+        # salaire, TVA de l'or (`generation.regles_juridiques`).
+        *([regles] if (regles := bloc_des_regles(variables)) else []),
         # Le sujet d'une demande n'est pas négociable.
         #
         # Étude de marché à l'export, cliente, 26/10/2026 : « la demande

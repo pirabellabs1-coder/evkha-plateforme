@@ -608,6 +608,34 @@ def _styles(archive: _Archive, classeur: ElementTree.Element) -> _Styles:
 _FORMULES_SANS_VALEUR_MAX = 5
 
 
+#: Le réglage de Calc qui recalcule TOUJOURS un classeur au chargement (0 =
+#: toujours, 1 = jamais, 2 = demander). Par défaut, Calc garde les résultats
+#: en cache d'un classeur Excel et ne calcule pas ceux qui manquent : la
+#: « conversion » rendait donc le classeur tel quel. Business plan GramGold
+#: `e24f20dd` (30/11/2026) : prévisionnel « lu en partie », 26 cellules
+#: calculées sans valeur — dont, selon la gérante, la rémunération du
+#: dirigeant et les frais financiers absents du compte de résultat.
+_REGLAGES_RECALCUL = """<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry"
+ xmlns:xs="http://www.w3.org/2001/XMLSchema"
+ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<item oor:path="/org.openoffice.Office.Calc/Formula/Load">
+ <prop oor:name="OOXMLRecalcMode" oor:op="fuse"><value>0</value></prop>
+</item>
+<item oor:path="/org.openoffice.Office.Calc/Formula/Load">
+ <prop oor:name="ODFRecalcMode" oor:op="fuse"><value>0</value></prop>
+</item>
+</oor:items>
+"""
+
+
+def _forcer_le_recalcul(profil: Path) -> None:
+    """Écrit, dans le profil jetable de Calc, l'ordre de tout recalculer."""
+    utilisateur = profil / "user"
+    utilisateur.mkdir(parents=True, exist_ok=True)
+    (utilisateur / "registrymodifications.xcu").write_text(_REGLAGES_RECALCUL, encoding="utf-8")
+
+
 def _xlsx_recalcule(contenu: bytes) -> bytes | None:
     """Le même classeur, RECALCULÉ par LibreOffice Calc. `None` si impossible.
 
@@ -633,6 +661,7 @@ def _xlsx_recalcule(contenu: bytes) -> bytes | None:
         source = racine / "classeur.xlsx"
         source.write_bytes(contenu)
         profil = racine / "profil"
+        _forcer_le_recalcul(profil)
         try:
             subprocess.run(  # noqa: S603
                 [
