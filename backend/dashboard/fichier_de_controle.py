@@ -73,7 +73,7 @@ def sections(job: GenerationJob) -> list[tuple[str, list[list[str]], list[str]]]
         if not isinstance(d, dict):
             continue
         numero = d.get("chapitre")
-        titre = titres.get(int(numero), "") if str(numero).isdigit() else ""
+        titre = titres.get(int(str(numero)), "") if str(numero).isdigit() else ""
         lignes_demandes.append([
             str(d.get("texte") or ""),
             f"{numero} — {titre}" if titre else str(numero or ""),
