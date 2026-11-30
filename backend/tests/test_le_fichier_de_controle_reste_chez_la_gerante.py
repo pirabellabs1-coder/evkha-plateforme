@@ -64,7 +64,10 @@ def dossier() -> Any:
     ChapterGeneration.objects.create(
         job=job, chapter_number=10, chapter_title="Stratégie commerciale",
         status=ChapterStatus.DONE,
-        content="Le jeton est notre avantage, comme le montre le chapitre 4. Le réseau est animé par Rony.",
+        content=(
+            "Le jeton est notre avantage, comme le montre le chapitre 4. "
+            "Le réseau est animé par Rony."
+        ),
     )
     return job
 
