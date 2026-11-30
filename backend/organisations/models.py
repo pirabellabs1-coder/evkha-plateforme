@@ -103,6 +103,16 @@ class Organisation(UUIDModel):
     )
     #: Marque blanche : aucune mention d'EVKHA sur les documents produits (§07).
     marque_blanche = models.BooleanField(default=True)
+    #: La marque de chaque document vient de la FICHE CLIENT, jamais de
+    #: « Ma marque » — et l'écran « Ma marque » disparaît de l'espace.
+    #:
+    #: Demandé le 30/11/2026 pour l'organisation de la gérante elle-même :
+    #: EVKHA est sa propre plateforme, elle ajoute un client avec son logo
+    #: et sa charte, puis génère pour ce client. « Ma marque » ne lui sert
+    #: à rien et prête à confusion ; elle reste pour tous les autres
+    #: abonnés. Désactivé par défaut : l'activer est un geste de
+    #: l'administration (`dashboard.actions.basculer_marque_par_client`).
+    marque_par_fiche_client = models.BooleanField(default=False)
     #: Formule choisie sur la page partenaires, avant tout paiement.
     #:
     #: Une INTENTION, pas un engagement : elle sert seulement à préselectionner

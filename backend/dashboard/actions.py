@@ -260,6 +260,30 @@ def basculer_statut(request: HttpRequest, organisation_id: str) -> HttpResponse:
 
 @csrf_exempt
 @require_http_methods(["POST"])
+def basculer_marque_par_client(request: HttpRequest, organisation_id: str) -> HttpResponse:
+    """Active ou retire « la marque vient de chaque fiche client ».
+
+    Pour l'organisation de la gérante (30/11/2026) : EVKHA est sa propre
+    plateforme, elle génère pour des clients qu'elle ajoute avec leur logo ;
+    « Ma marque » ne lui sert pas. Les autres abonnés la gardent : c'est un
+    réglage par organisation, désactivé par défaut.
+    """
+    organisation = _organisation(organisation_id)
+    if organisation is None:
+        return _refus("Organisation introuvable.", "introuvable", 404)
+    actif = _corps(request).get("actif")
+    if not isinstance(actif, bool):
+        return _refus("Attendu : « actif » vrai ou faux.", "actif_manquant", 400)
+    organisation.marque_par_fiche_client = actif
+    organisation.save(update_fields=["marque_par_fiche_client", "updated_at"])
+    return JsonResponse({
+        "id": str(organisation.id),
+        "marque_par_fiche_client": organisation.marque_par_fiche_client,
+    })
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
 @transaction.atomic
 def resilier_abonnement(request: HttpRequest, organisation_id: str) -> HttpResponse:
     """Met fin à l'abonnement d'une organisation, depuis l'administration.

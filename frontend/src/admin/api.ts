@@ -192,6 +192,8 @@ export interface OrganisationSupervision {
   contact: string;
   statut: "active" | "suspendue";
   marque_blanche: boolean;
+  /** « Ma marque » masquée : la marque vient de chaque fiche client. */
+  marque_par_fiche_client?: boolean;
   formule: string;
   prix_mensuel_cents: number;
   credits_par_echeance: number;
@@ -1007,6 +1009,11 @@ export const adminApi = {
     post<{ id: string; quantite: number; solde: number }>(
       `/supervision/organisations/${organisationId}/doter/`,
       corps,
+    ),
+  basculerMarqueParClient: (organisationId: string, actif: boolean) =>
+    post<{ id: string; marque_par_fiche_client: boolean }>(
+      `/supervision/organisations/${organisationId}/marque-par-client/`,
+      { actif },
     ),
   basculerStatut: (
     organisationId: string,

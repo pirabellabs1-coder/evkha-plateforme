@@ -738,11 +738,17 @@ export function Commander() {
             `d319a9e5` partie aux couleurs d'un autre client). Seule la mention
             de confidentialité reste celle de l'abonnée. */}
         <p className="carte-note" style={{ marginTop: "var(--e-5)" }}>
-          {projet
-            ? `Le nom, le logo et les couleurs de ce document sont ceux de la fiche client${
-                dejaDit ? ` « ${dejaDit.client.nom} »` : ""
-              }, pas ceux de « Ma marque » : si la fiche n'a ni logo ni couleurs, le document reste neutre. La mention de confidentialité, elle, vient de « Ma marque ».`
-            : "Votre logo et vos couleurs sont repris de « Ma marque » — inutile de les ressaisir."}{" "}
+          {moi?.organisation.marque_par_fiche_client
+            ? projet
+              ? `Le nom, le logo et les couleurs de ce document sont ceux de la fiche client${
+                  dejaDit ? ` « ${dejaDit.client.nom} »` : ""
+                } : si la fiche n'a ni logo ni couleurs, le document reste neutre.`
+              : "Commandez depuis la fiche d'un client : le nom, le logo et les couleurs du document sont ceux de sa fiche."
+            : projet
+              ? `Le nom, le logo et les couleurs de ce document sont ceux de la fiche client${
+                  dejaDit ? ` « ${dejaDit.client.nom} »` : ""
+                }, pas ceux de « Ma marque » : si la fiche n'a ni logo ni couleurs, le document reste neutre. La mention de confidentialité, elle, vient de « Ma marque ».`
+              : "Votre logo et vos couleurs sont repris de « Ma marque » — inutile de les ressaisir."}{" "}
           Le crédit est débité au démarrage de la génération, et restitué si
           l'étude échoue définitivement.
         </p>

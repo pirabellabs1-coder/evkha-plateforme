@@ -599,6 +599,7 @@ def moi(
             "raison_sociale": organisation.raison_sociale,
             "statut": organisation.statut,
             "marque_blanche": organisation.marque_blanche,
+            "marque_par_fiche_client": organisation.marque_par_fiche_client,
             "validation_socle_par_client": organisation.validation_socle_par_client,
             # Abonné ou acheteur à l'unité. L'interface s'en sert pour ne pas
             # proposer un abonnement à qui n'en a pas — mais c'est le

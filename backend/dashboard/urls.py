@@ -274,6 +274,11 @@ urlpatterns = [
         name="supervision-doter",
     ),
     path(
+        "supervision/organisations/<str:organisation_id>/marque-par-client/",
+        actions.basculer_marque_par_client,
+        name="supervision-marque-par-client",
+    ),
+    path(
         "supervision/organisations/<str:organisation_id>/statut/",
         actions.basculer_statut,
         name="supervision-statut",

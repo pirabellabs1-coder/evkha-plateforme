@@ -6,6 +6,7 @@
  * graphiques, logo de couverture.
  */
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErreurApi, espaceApi, type Marque } from "../api";
 import { peut, useMoi } from "../useMoi";
@@ -144,6 +145,19 @@ export function MaMarque() {
   // couleurs, et « Enregistrer » aurait écrit ce vide par-dessus la vraie
   // charte, celle qui part sur chaque document (audit du 19/11/2026).
   if (!data) return <ErreurDeChargement quoi="votre marque" erreur={error} />;
+
+  // L'adresse reste joignable ; l'écran, lui, renvoie aux fiches clients.
+  if (moi?.organisation.marque_par_fiche_client) {
+    return (
+      <Carte titre="Votre marque vient de chaque client">
+        <p>
+          Le nom, le logo et les couleurs de chaque document sont ceux de la fiche du client
+          pour qui il est produit. Ajoutez ou modifiez-les depuis{" "}
+          <Link to="/espace/clients">Clients</Link>.
+        </p>
+      </Carte>
+    );
+  }
 
   return (
     <>

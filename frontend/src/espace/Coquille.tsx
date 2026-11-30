@@ -14,6 +14,7 @@ import * as f from "./format";
 import { useMoi } from "./useMoi";
 import { Bandeau } from "./composants/Interface";
 import { FenetreAnnonce } from "./composants/Annonce";
+import { entreeVisible } from "./menu";
 
 const ENTREES = [
   { vers: "/espace", libelle: "Tableau de bord", icone: "◈", exact: true },
@@ -23,7 +24,9 @@ const ENTREES = [
   { vers: "/espace/clients", libelle: "Clients", icone: "◇", abonnesSeuls: true },
   { vers: "/espace/commander", libelle: "Commander", icone: "＋" },
   { vers: "/espace/livrables", libelle: "Livrables", icone: "▤" },
-  { vers: "/espace/ma-marque", libelle: "Ma marque", icone: "◉" },
+  // Absente pour une organisation dont la marque vient de chaque fiche
+  // client (`marque_par_fiche_client`) : celle de la gérante, 30/11/2026.
+  { vers: "/espace/ma-marque", libelle: "Ma marque", icone: "◉", horsMarqueParClient: true },
   { vers: "/espace/achats", libelle: "Mes achats", icone: "▣" },
   // Contre « Mes achats » : ce sont les deux rayons de ce qu'on a ACHETÉ une
   // fois — un fichier là, un programme ici. Ouverte à tous les comptes : une
@@ -131,6 +134,7 @@ export function Coquille() {
   // clignote que chez ceux à l'unité — et la porte qu'ils verraient une
   // fraction de seconde leur est de toute façon refusée par le serveur.
   const estAbonne = (moi?.organisation.type_de_compte ?? "abonne") === "abonne";
+  const marqueParClient = moi?.organisation.marque_par_fiche_client === true;
 
   async function deconnecter() {
     // On tente la révocation côté serveur, mais on efface le jeton local dans
@@ -165,9 +169,8 @@ export function Coquille() {
         </div>
 
         <ul className="espace-nav">
-          {ENTREES.filter(
-            (entree) =>
-              !("abonnesSeuls" in entree && entree.abonnesSeuls) || estAbonne,
+          {ENTREES.filter((entree) =>
+            entreeVisible(entree, { estAbonne, marqueParClient }),
           ).map((entree) => (
             <li key={entree.vers}>
               <Link

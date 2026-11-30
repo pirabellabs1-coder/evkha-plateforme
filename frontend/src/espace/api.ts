@@ -220,6 +220,9 @@ export interface Moi {
     raison_sociale: string;
     statut: "active" | "suspendue";
     marque_blanche: boolean;
+    /** La marque vient de chaque fiche client : « Ma marque » n'existe pas
+     *  pour cette organisation (celle de la gérante, 30/11/2026). */
+    marque_par_fiche_client?: boolean;
     validation_socle_par_client: boolean;
     /** Abonne mensuel, ou acheteur d'une etude a l'unite sur evkha.fr.
      *

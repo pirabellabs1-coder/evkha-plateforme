@@ -71,6 +71,15 @@ function ActionsOrganisation({
     onError: echec,
   });
 
+  // L'organisation de la gérante (30/11/2026) : sa marque vient de chaque
+  // fiche client, et « Ma marque » disparaît de son espace. Les autres
+  // abonnés la gardent : désactivé par défaut.
+  const marqueParClient = useMutation({
+    mutationFn: (actif: boolean) => adminApi.basculerMarqueParClient(organisation.id, actif),
+    onSuccess: reussite,
+    onError: echec,
+  });
+
   /**
    * Résiliation depuis l'administration, sans passer par une demande client.
    *
@@ -145,6 +154,18 @@ function ActionsOrganisation({
         onClick={() => statut.mutate(active ? "suspendre" : "reactiver")}
       >
         {active ? "Suspendre" : "Réactiver"}
+      </button>
+      <button
+        type="button"
+        className="bouton bouton-contour bouton-sm"
+        disabled={marqueParClient.isPending}
+        aria-pressed={organisation.marque_par_fiche_client === true}
+        title="Masque « Ma marque » dans l'espace : le logo et les couleurs de chaque document viennent de la fiche du client."
+        onClick={() => marqueParClient.mutate(!organisation.marque_par_fiche_client)}
+      >
+        {organisation.marque_par_fiche_client
+          ? "Rétablir « Ma marque »"
+          : "Marque par fiche client"}
       </button>
       {/* Seulement s'il y a quelque chose à résilier : un bouton qui ne peut
           rien faire invite à cliquer pour découvrir qu'il ne fait rien. */}

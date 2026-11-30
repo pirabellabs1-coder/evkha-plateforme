@@ -360,6 +360,7 @@ def organisations(request: HttpRequest) -> JsonResponse:
             "contact": organisation.contact.email,
             "statut": organisation.statut,
             "marque_blanche": organisation.marque_blanche,
+            "marque_par_fiche_client": organisation.marque_par_fiche_client,
             "formule": abonnement.formule.libelle if abonnement else "",
             "prix_mensuel_cents": (
                 abonnement.formule.prix_mensuel_cents if abonnement else 0
