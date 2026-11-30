@@ -46,7 +46,7 @@ _A_FAIRE = (
 #: est une piste, pas un fait.
 RESERVE_DU_BRIEF = re.compile(
     rf"\b{_A_FAIRE}\b|\bévoqu[ée]e?s?\b|\bnon\s+confirm[ée]e?s?\b|\bsous\s+réserve\b"
-    r"|\bpiste\b|\bpeut-être\b",
+    r"|\bpeut-être\b",
     re.IGNORECASE,
 )
 
@@ -66,7 +66,12 @@ _NOTE_DE_REGISTRE = (
 
 RESERVE_DU_LIVRABLE = re.compile(
     rf"{_NOTE_DE_REGISTRE}"
+    # « Les commandes à confirmer par le client », « les questions à trancher
+    # par l'assemblée » : une catégorie de l'affaire, pas une réserve du
+    # rédacteur (relecture du 30/11/2026).
     r"|\b(?:à|a)\s+(?:confirmer|trancher)\b"
+    r"(?!\s+par\s+(?:le\s+client|les\s+clients|l['’]assemblée|le\s+conseil|les\s+associés"
+    r"|le\s+comité|l['’]acheteur|le\s+destinataire))"
     r"|\b(?:à|a)\s+valider\s+avec\b"
     r"|\bdonnées?\s+(?:indisponibles?|non\s+disponibles?)\b"
     r"|\bnon\s+confirm[ée]e?s?\b"
@@ -76,10 +81,17 @@ RESERVE_DU_LIVRABLE = re.compile(
 
 _PARENTHESE = re.compile(r"[^\S\n]*\(([^()\n]*)\)")
 #: Une incise qui n'ajoute qu'une réserve : « 40 à 50 ans, à confirmer
-#: précisément. » La réserve court jusqu'à la ponctuation forte suivante.
+#: précisément. » Elle court jusqu'à la VIRGULE qui la ferme, ou jusqu'à une
+#: ponctuation forte — jamais au-delà. La première version courait jusqu'au
+#: point : « Le contrat, à valider avec la banque, prévoit un apport de
+#: 50 000 € » devenait « Le contrat. » (relecture du 30/11/2026).
 _INCISE = re.compile(
-    rf"[^\S\n]*,[^\S\n]*(?:{_A_FAIRE}\b|{_NOTE_DE_REGISTRE})[^.;:!?\n]*"
+    rf"[^\S\n]*,[^\S\n]*(?:{_A_FAIRE}\b|{_NOTE_DE_REGISTRE})[^,.;:!?\n]*"
+    r"(?P<fin>,[^\S\n]*|(?=[.;:!?\n])|$)"
 )
+#: Une proposition dans une parenthèse : « (soit 10 000 € par mois, à
+#: confirmer) » se lit en deux, et seule la seconde est une réserve.
+_PROPOSITION = re.compile(r"[^,;]+")
 
 
 def retirer_du_texte(
@@ -95,10 +107,20 @@ def retirer_du_texte(
     retirees: list[str] = []
 
     def _parenthese(trouve: re.Match[str]) -> str:
-        if motif.search(trouve.group(1)):
-            retirees.append(trouve.group(0).strip())
+        if not motif.search(trouve.group(1)):
+            return trouve.group(0)
+        # Seules les propositions de réserve partent ; un fait voisin reste :
+        # « (soit 10 000 € par mois, à confirmer) » → « (soit 10 000 € par mois) ».
+        gardees = [
+            p.group(0).strip()
+            for p in _PROPOSITION.finditer(trouve.group(1))
+            if p.group(0).strip() and not motif.search(p.group(0))
+        ]
+        retirees.append(trouve.group(0).strip())
+        if not gardees:
             return ""
-        return trouve.group(0)
+        espace = trouve.group(0)[: len(trouve.group(0)) - len(trouve.group(0).lstrip())]
+        return f"{espace}({', '.join(gardees)})"
 
     sans = _PARENTHESE.sub(_parenthese, texte)
 
@@ -106,7 +128,9 @@ def retirer_du_texte(
         if not motif.search(trouve.group(0)):
             return trouve.group(0)
         retirees.append(trouve.group(0).strip(" ,"))
-        return ""
+        # Fermée par une virgule, l'incise rend la phrase à ce qui la suit :
+        # « Le contrat, à valider, prévoit » → « Le contrat prévoit ».
+        return " " if trouve.group("fin").startswith(",") else ""
 
     sans = _INCISE.sub(_incise, sans)
     return sans, retirees

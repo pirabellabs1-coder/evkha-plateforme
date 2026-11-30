@@ -50,7 +50,16 @@ def test_le_brief_part_sans_les_reserves_du_porteur() -> None:
     [
         ("J'ai entre 40 et 50 ans, à confirmer précisément. Puis la suite.",
          "J'ai entre 40 et 50 ans. Puis la suite."),
-        ("Tranche d'âge du porteur (40-50 ans, à confirmer)", "Tranche d'âge du porteur"),
+        # Le fait de la parenthèse reste ; seule la réserve part.
+        ("Tranche d'âge du porteur (40-50 ans, à confirmer)",
+         "Tranche d'âge du porteur (40-50 ans)"),
+        ("Un CA de 120 000 € (soit 10 000 € par mois, à confirmer).",
+         "Un CA de 120 000 € (soit 10 000 € par mois)."),
+        # Une incise fermée par une virgule rend la phrase à ce qui la suit.
+        ("Le contrat, à valider avec la banque, prévoit un apport de 50 000 €.",
+         "Le contrat prévoit un apport de 50 000 €."),
+        ("Nous visons 4 000 conseillers, à confirmer avec le réseau, puis 5 000.",
+         "Nous visons 4 000 conseillers puis 5 000."),
         ("Un salaire (à trancher avec l'expert-comptable) nul la première année.",
          "Un salaire nul la première année."),
         # Une note de REGISTRE recopiée au lecteur, sept fois sur GramGold.
@@ -73,6 +82,9 @@ def test_la_reserve_sans_ambiguite_se_retire_sans_reecrire(avant: str, apres: st
         "Le chiffre d'affaires (hors taxes) atteint 169 625 €.",
         "Un salaire (net annuel) de 18 000 €.",
         "Le chapitre 9 présente le modèle économique.",
+        # Une catégorie de l'affaire, pas une réserve du rédacteur.
+        "Les commandes à confirmer par le client sont suivies chaque jour.",
+        "Les questions à trancher par l'assemblée sont listées en annexe.",
     ],
 )
 def test_ce_qui_n_est_pas_une_reserve_ne_bouge_pas(texte: str) -> None:
@@ -111,3 +123,22 @@ def test_le_gate_bloque_une_reserve_restee_dans_un_chapitre() -> None:
 
     assert [e.check for e in echecs] == ["reserve_de_travail"]
     assert "Mon âge reste à confirmer." in echecs[0].detail
+
+
+def test_le_brief_garde_ce_qui_suit_une_incise_et_les_mots_voisins() -> None:
+    """Relecture du 30/11/2026 : l'incise courait jusqu'au point, et « piste »
+    retirait une piste cyclable."""
+    net, _ = brief_sans_reserves({
+        "STOCK": "Stock : 200 g, à vérifier chaque mois, puis réassort de 500 g.",
+        "LIEU": "Emplacement (près de la piste cyclable) : rue X.",
+    })
+    assert net["STOCK"] == "Stock : 200 g puis réassort de 500 g."
+    assert net["LIEU"] == "Emplacement (près de la piste cyclable) : rue X."
+
+
+def test_un_identifiant_ne_recoit_aucune_espace() -> None:
+    """`donnees_ids` passe par `reparer_texte(prose=False)` : « lingot_1kg »
+    ne doit pas devenir « lingot_1 kg », introuvable au rendu."""
+    for identifiant in ("lingot_1kg", "prix_or_10g", "ca_2026_100000"):
+        assert reparer_texte(identifiant, prose=False) == identifiant
+

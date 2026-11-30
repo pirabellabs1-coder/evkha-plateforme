@@ -222,7 +222,7 @@ def reparer_texte(texte: str, *, prose: bool = True, anglais: bool = True) -> st
     corrige = _sans_reserve(corrige) if prose else corrige
     # En dernier : la langue traduit « 12 MEUR » en « 12 M€ », avec une espace
     # ordinaire — la poser avant elle ne serait pas idempotent.
-    return _espace_insecable_avant_l_unite(corrige)
+    return _espace_insecable_avant_l_unite(corrige, prose=prose)
 
 
 #: Une espace ordinaire entre un chiffre et son unité : « 24 802 € » peut alors
@@ -262,15 +262,20 @@ def _sans_reserve(texte: str) -> str:
     return retirer_du_texte(texte)[0]
 
 
-def _espace_insecable_avant_l_unite(texte: str) -> str:
+def _espace_insecable_avant_l_unite(texte: str, *, prose: bool = True) -> str:
     from ..socle.schema import INSECABLE  # noqa: PLC0415 — la même insécable que le rendu
 
+    texte = _AVANT_L_UNITE.sub(INSECABLE, texte)
+    if not prose:
+        # Un identifiant (`donnees_ids`) n'est pas du texte : « lingot_1kg »
+        # deviendrait « lingot_1 kg », introuvable au rendu. On ne fait que
+        # REMPLACER une espace existante, comme avant (relecture du 30/11).
+        return texte
     # L'insécable du socle (`socle.schema._nombre_francais`) : un seul
     # séparateur de milliers dans tout le document.
     texte = NOMBRE_EN_MILLIERS.sub(
         lambda m: _ESPACE_DANS_LE_NOMBRE.sub(INSECABLE, m.group(0)), texte
     )
-    texte = _AVANT_L_UNITE.sub(INSECABLE, texte)
     return COLLE_A_L_UNITE.sub(INSECABLE, texte)
 
 
