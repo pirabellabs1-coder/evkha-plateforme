@@ -608,6 +608,13 @@ def registre_json(job: GenerationJob) -> dict[str, Any]:
         key = str(fact.key or '')
         value = str(fact.value or '')
         provenance = 'client' if fact.provenance == FactProvenance.CLIENT else 'genere'
+        if provenance == 'client':
+            # « 25 000 € (à confirmer avec la banque) » : la réserve du porteur
+            # passait au rédacteur par ce registre, comme par le brief
+            # (GramGold `e24f20dd`, 30/11/2026 — `generation.reserves`).
+            from .reserves import RESERVE_DU_BRIEF, retirer_du_texte  # noqa: PLC0415
+
+            value = retirer_du_texte(value, RESERVE_DU_BRIEF)[0]
         ch = fact.source_chapter_number
 
         entry: dict[str, str | int] = {

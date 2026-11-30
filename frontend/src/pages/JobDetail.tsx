@@ -355,6 +355,7 @@ function JobActions({ job, jobId, pdfOnly = false }: { job: JobDetailType; jobId
             Télécharger le PDF
           </button>
         )}
+        <BoutonFichierDeControle jobId={jobId} />
         {!pdfOnly && envoiEnEchec && (
           <button
             type="button"
@@ -369,6 +370,31 @@ function JobActions({ job, jobId, pdfOnly = false }: { job: JobDetailType; jobId
       {redeliverError && <p className="console-message console-message-echec" role="alert">{redeliverError}</p>}
       {emailError && <p className="console-message console-message-echec" role="alert">{emailError}</p>}
     </div>
+  );
+}
+
+/** Le fichier de contrôle : réserves du porteur, suivi des demandes, pièces
+ *  mal lues, motifs du contrôle — ce qui ne va pas dans le document client. */
+function BoutonFichierDeControle({ jobId }: { jobId: string }) {
+  const [erreur, setErreur] = useState<string | null>(null);
+  const telechargement = useMutation({
+    mutationFn: () => api.jobControle(jobId),
+    onSuccess: () => setErreur(null),
+    onError: (err: Error) => setErreur(err.message),
+  });
+  return (
+    <>
+      <button
+        type="button"
+        className={classeBouton("bouton-contour", telechargement.isPending)}
+        disabled={telechargement.isPending}
+        onClick={() => telechargement.mutate()}
+        title="Ce qui a été retiré du document client et ce qui reste à vérifier. Jamais envoyé au client."
+      >
+        {telechargement.isPending ? "Préparation…" : "Fichier de contrôle"}
+      </button>
+      {erreur && <span className="console-message console-message-echec" role="alert">{erreur}</span>}
+    </>
   );
 }
 

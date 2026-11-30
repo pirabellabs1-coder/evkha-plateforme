@@ -68,7 +68,11 @@ VARIABLES_DE_REPETITION: dict[str, str] = {
     # sans ces montants ne répète pas le cas nominal, il répète le cas
     # dégradé « prévisionnel manquant, relecture admin ».
     "INVESTISSEMENT_TOTAL": "85 000 €",
-    "APPORT": "25 000 €",
+    # Une réserve du porteur, comme dans les vrais briefs (GramGold
+    # `e24f20dd`, 30/11/2026) : elle ne doit jamais atteindre le rédacteur
+    # (`generation.reserves`) — verrouillé par
+    # `test_ce_qui_part_au_modele_est_cable_et_sain`.
+    "APPORT": "25 000 € (à confirmer avec la banque)",
     "EMPRUNT": "60 000 €",
     "SUBVENTIONS": "0 €",
     "CA_PREVISIONNEL": "120 000 €",

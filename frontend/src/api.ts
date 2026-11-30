@@ -29,6 +29,32 @@ async function get<T>(path: string, params?: Record<string, string>): Promise<T>
   return res.json() as Promise<T>;
 }
 
+/** Télécharge un fichier servi par le tableau de bord, jeton compris.
+ *  Un simple lien ne porterait pas l'en-tête d'authentification. */
+async function telechargerFichier(path: string, nomDeRepli: string): Promise<void> {
+  const url = new URL(`${BASE}/api/dashboard${path}`, window.location.origin);
+  const token = getToken();
+  const res = await fetch(url.toString(), {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    credentials: "include",
+  });
+  if (res.status === 401) {
+    clearToken();
+    window.location.href = "/login";
+    throw new Error("Unauthorized");
+  }
+  if (!res.ok) throw new Error(`Téléchargement impossible (${res.status}).`);
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const nom = /filename="([^"]+)"/.exec(disposition)?.[1] ?? nomDeRepli;
+  const lien = document.createElement("a");
+  lien.href = URL.createObjectURL(await res.blob());
+  lien.download = nom;
+  document.body.appendChild(lien);
+  lien.click();
+  lien.remove();
+  URL.revokeObjectURL(lien.href);
+}
+
 async function post<T>(path: string, body: unknown): Promise<T> {
   const url = new URL(`${BASE}/api/dashboard${path}`, window.location.origin);
   const token = getToken();
@@ -433,6 +459,9 @@ export const api = {
   jobRedeliver:       (id: string) => post<{ job_id: string; status: string }>(`/jobs/${id}/redeliver/`, {}),
   jobReverifier:      (id: string) => post<{ job_id: string; qa_status: string; passed: boolean; echecs: number }>(`/jobs/${id}/reverifier/`, {}),
   jobSendEmail:       (id: string) => post<{ job_id: string; status: string }>(`/jobs/${id}/send-email/`, {}),
+  // Ce qui a quitté le document client et ce qui reste à vérifier — pour la
+  // gérante seule, jamais un fichier du dossier (GramGold, 30/11/2026).
+  jobControle:        (id: string) => telechargerFichier(`/jobs/${id}/controle/`, `controle-${id.slice(0, 8)}.docx`),
   incidents:          () => get<Incident[]>("/incidents/"),
   incidentResolve:    (id: string) => post<{ id: string; status: string }>(`/incidents/${id}/resolve/`, {}),
   incidentsResoudreTout: (simulation = false) =>

@@ -8,7 +8,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db.models import Sum
-from django.http import HttpRequest, JsonResponse
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods
@@ -1213,6 +1213,37 @@ def job_retablir(request: HttpRequest, job_id: str) -> JsonResponse:
     if not fait:
         return _json({"error": message, "job_id": str(job.id)}, status=409)
     return _json({"job_id": str(job.id), "status": job.status, "message": message})
+
+
+@require_GET
+@csrf_exempt
+def job_controle(request: HttpRequest, job_id: str) -> HttpResponse | JsonResponse:
+    """Le fichier de contrôle du dossier, en Word — pour la gérante seule.
+
+    Ce qui a été retiré du document client (réserves du porteur, suivi des
+    demandes) et ce qui reste à vérifier. Construit à la demande, jamais
+    rangé parmi les fichiers du dossier : il ne peut pas partir chez le
+    client (`dashboard.fichier_de_controle`).
+    """
+    from .fichier_de_controle import construire  # noqa: PLC0415
+
+    try:
+        job = GenerationJob.objects.select_related("order").get(id=job_id)
+    except GenerationJob.DoesNotExist:
+        return _json({"error": "Job not found."}, status=404)
+    except Exception:
+        return _json({"error": "Invalid job id."}, status=400)
+
+    reponse = HttpResponse(
+        construire(job),
+        content_type=(
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        ),
+    )
+    reponse["Content-Disposition"] = (
+        f'attachment; filename="controle-{str(job.id)[:8]}.docx"'
+    )
+    return reponse
 
 
 @require_GET

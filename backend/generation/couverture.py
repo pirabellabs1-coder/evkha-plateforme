@@ -210,6 +210,13 @@ def candidats_du_brief(variables: Any) -> list[Candidat]:
     """
     if not isinstance(variables, dict):
         return []
+    # Une réserve du porteur n'est pas une demande : « 25 000 € (à confirmer
+    # avec la banque) » devenait une demande confiée à un chapitre, et la
+    # réserve partait au rédacteur par ce chemin-là (GramGold `e24f20dd`,
+    # 30/11/2026). Même brief que celui du prompt (`generation.reserves`).
+    from .reserves import brief_sans_reserves  # noqa: PLC0415
+
+    variables, _ = brief_sans_reserves(variables)
     # Découper d'abord, filtrer ensuite. Le filtre était appliqué au champ
     # ENTIER : un champ qui commençait par une adresse — deux sites concurrents,
     # puis « Je veux savoir comment me différencier » — était écarté en bloc, et

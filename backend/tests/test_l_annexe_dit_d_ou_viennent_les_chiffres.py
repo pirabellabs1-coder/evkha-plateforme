@@ -56,7 +56,7 @@ def test_un_chiffre_publie_est_dit_verifie_avec_sa_source() -> None:
 def test_un_chiffre_du_client_est_dit_declare() -> None:
     lignes = _tableau(_socle(_donnee(fiabilite=Fiabilite.DECLAREE)))
     assert lignes[0][3].startswith("Déclarée")
-    assert "votre dossier" in lignes[0][3]
+    assert "dossier du porteur" in lignes[0][3]
 
 
 def test_une_hypothese_le_dit() -> None:

@@ -173,3 +173,8 @@ def test_chaque_correction_de_consigne_arrive_au_modele(
                 for f in detecter_fourchettes(0, prompt, deliverable_type=livrable)
             }
     assert sorted(fautes) == []
+
+    # Les réserves du porteur ne partent pas au rédacteur ; le montant, si
+    # (GramGold `e24f20dd`, 30/11/2026 — `generation.reserves`).
+    assert "à confirmer avec la banque" not in tout
+    assert "25 000 €" in tout
