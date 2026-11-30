@@ -53,6 +53,12 @@ def test_le_brief_part_sans_les_reserves_du_porteur() -> None:
         ("Tranche d'âge du porteur (40-50 ans, à confirmer)", "Tranche d'âge du porteur"),
         ("Un salaire (à trancher avec l'expert-comptable) nul la première année.",
          "Un salaire nul la première année."),
+        # Une note de REGISTRE recopiée au lecteur, sept fois sur GramGold.
+        ("Nous visons 85 prescripteurs (décision posée au chapitre 4).",
+         "Nous visons 85 prescripteurs."),
+        ("Nous visons 85 prescripteurs, décision posée au chapitre 4 et reprise ici "
+         "telle quelle. Les conseillers suivent.",
+         "Nous visons 85 prescripteurs. Les conseillers suivent."),
     ],
 )
 def test_la_reserve_sans_ambiguite_se_retire_sans_reecrire(avant: str, apres: str) -> None:
@@ -66,6 +72,7 @@ def test_la_reserve_sans_ambiguite_se_retire_sans_reecrire(avant: str, apres: st
         "Les points à vérifier avant de signer un bail sont listés.",
         "Le chiffre d'affaires (hors taxes) atteint 169 625 €.",
         "Un salaire (net annuel) de 18 000 €.",
+        "Le chapitre 9 présente le modèle économique.",
     ],
 )
 def test_ce_qui_n_est_pas_une_reserve_ne_bouge_pas(texte: str) -> None:

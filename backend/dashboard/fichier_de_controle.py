@@ -26,6 +26,7 @@ Aucun appel au modèle : il ne dit que ce que le dossier contient déjà.
 from __future__ import annotations
 
 import io
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -94,6 +95,14 @@ def sections(job: GenerationJob) -> list[tuple[str, list[list[str]], list[str]]]
         ["Chapitre", "Élément", "Phrase du document"],
     ))
 
+    # « Décision posée au chapitre 4 » pour un sujet traité ailleurs (GramGold,
+    # 30/11/2026) : chaque renvoi, face au titre du chapitre qu'il désigne.
+    rendu.append((
+        "Renvois entre chapitres",
+        _renvois(job, titres),
+        ["Chapitre", "Renvoi vers", "Phrase du document"],
+    ))
+
     pieces = [
         [p.nom, p.get_statut_display(), p.motif or ""]
         for p in job.documents_client.defer("texte")
@@ -128,6 +137,29 @@ def sections(job: GenerationJob) -> list[tuple[str, list[list[str]], list[str]]]
         ["Où", "Contrôle", "Détail"],
     ))
     return rendu
+
+
+_RENVOI = re.compile(r"\bchapitres?\s+(\d{1,2})\b", re.IGNORECASE)
+_PHRASE = re.compile(r"[^.!?\n]+[.!?]?")
+
+
+def _renvois(job: GenerationJob, titres: Mapping[int, str]) -> list[list[str]]:
+    """Chaque phrase du livrable qui renvoie à un AUTRE chapitre, et le titre
+    du chapitre visé : un renvoi qui tombe à côté se voit d'un coup d'œil."""
+    lignes: list[list[str]] = []
+    for chapitre in job.chapters.order_by("chapter_number"):
+        if chapitre.chapter_number == 0:
+            continue
+        for phrase in _PHRASE.findall(chapitre.content or ""):
+            for numero in {int(n) for n in _RENVOI.findall(phrase)}:
+                if numero == chapitre.chapter_number or numero not in titres:
+                    continue
+                lignes.append([
+                    str(chapitre.chapter_number),
+                    f"{numero} — {titres[numero]}",
+                    " ".join(phrase.split()),
+                ])
+    return lignes
 
 
 def _constats_de_la_relecture(controle: Any) -> list[list[str]]:

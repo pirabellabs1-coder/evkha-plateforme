@@ -55,6 +55,17 @@ def dossier() -> Any:
         motif="26 cellule(s) calculée(s) sans valeur enregistrée",
     )
     DocumentClientLu.objects.create(job=job, nom="Etude.pdf", statut=StatutLecture.LU)
+    from generation.models import ChapterGeneration, ChapterStatus
+
+    ChapterGeneration.objects.create(
+        job=job, chapter_number=4, chapter_title="Présentation de l'activité",
+        status=ChapterStatus.DONE, content="Nous vendons des jetons d'or.",
+    )
+    ChapterGeneration.objects.create(
+        job=job, chapter_number=10, chapter_title="Stratégie commerciale",
+        status=ChapterStatus.DONE,
+        content="Le jeton est notre avantage, comme le montre le chapitre 4. Le réseau est animé par Rony.",
+    )
     return job
 
 
@@ -90,6 +101,10 @@ def test_le_fichier_rassemble_ce_qui_a_quitte_le_livrable(
     assert "Etude.pdf" not in texte
     # Ce que la relecture finale a laissé.
     assert "chiffres_hors_socle" in texte
+    # Chaque renvoi, face au titre du chapitre visé.
+    assert "10 | 4 — Présentation de l'activité | Le jeton est notre avantage" in texte
+    # Un nom que le dossier ne contient pas.
+    assert "10 | Rony | Le réseau est animé par Rony." in texte
 
 
 @pytest.mark.django_db

@@ -178,7 +178,14 @@ def bloc_des_decisions(job: Any, numero: int) -> str:
     return (
         "DÉCISIONS DÉJÀ PRISES — elles sont closes, et le lecteur les a lues.\n"
         + "\n".join(d.ligne() for d in prises)
-        + "\nSi ce chapitre doit en reprendre une, il la reprend TELLE QUELLE. "
+        # « telle quelle » était recopié au lecteur : « décision posée au
+        # chapitre 4 et reprise ici telle quelle », vers un chapitre qui ne
+        # traitait pas le sujet (GramGold `e24f20dd`, 30/11/2026). Le registre
+        # est pour le rédacteur ; le lecteur lit un document continu.
+        + "\nSi ce chapitre doit en reprendre une, il en reprend le CONTENU à "
+        "l'identique, sans dire d'où elle vient : jamais « décision posée au "
+        "chapitre N », jamais « reprise ici ». Ce registre est pour toi, pas "
+        "pour le lecteur. "
         "S'il doit la changer, il la cite, dit en une phrase ce qui la change, "
         "et pose la nouvelle. Ce qu'il ne fait jamais : annoncer un autre ordre "
         "de priorité sans le dire — deux recommandations contradictoires dans "

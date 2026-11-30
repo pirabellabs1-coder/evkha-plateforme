@@ -53,8 +53,20 @@ RESERVE_DU_BRIEF = re.compile(
 #: Dans le LIVRABLE, la liste est stricte : chaque échec fait réécrire un
 #: chapitre. « Le risque évoqué plus haut », « les points à vérifier avant de
 #: signer un bail » (un conseil au lecteur) ne sont pas des réserves de travail.
+#: Une note de REGISTRE : le rédacteur recopie au lecteur où une décision a
+#: été enregistrée. « nous visons 4 000 conseillers (décision posée au
+#: chapitre 4) », « décision posée au chapitre 4 et reprise ici telle quelle »
+#: — GramGold `e24f20dd` (30/11/2026), sept fois, souvent vers un chapitre qui
+#: ne traite pas le sujet. Le lecteur lit un document, pas un registre.
+_NOTE_DE_REGISTRE = (
+    r"(?:décision|choix|arbitrage)\s+(?:posée?|prise?|actée?|arrêtée?|fixée?|tranchée?)"
+    r"\s+(?:au|dans\s+le)\s+chapitre\s+\d+(?:\s+et\s+reprise?\s+ici(?:\s+telle\s+quelle)?)?"
+    r"|reprise?\s+ici\s+telle\s+quelle"
+)
+
 RESERVE_DU_LIVRABLE = re.compile(
-    r"\b(?:à|a)\s+(?:confirmer|trancher)\b"
+    rf"{_NOTE_DE_REGISTRE}"
+    r"|\b(?:à|a)\s+(?:confirmer|trancher)\b"
     r"|\b(?:à|a)\s+valider\s+avec\b"
     r"|\bdonnées?\s+(?:indisponibles?|non\s+disponibles?)\b"
     r"|\bnon\s+confirm[ée]e?s?\b"
@@ -65,7 +77,9 @@ RESERVE_DU_LIVRABLE = re.compile(
 _PARENTHESE = re.compile(r"[^\S\n]*\(([^()\n]*)\)")
 #: Une incise qui n'ajoute qu'une réserve : « 40 à 50 ans, à confirmer
 #: précisément. » La réserve court jusqu'à la ponctuation forte suivante.
-_INCISE = re.compile(rf"[^\S\n]*,[^\S\n]*{_A_FAIRE}\b[^.;:!?\n]*")
+_INCISE = re.compile(
+    rf"[^\S\n]*,[^\S\n]*(?:{_A_FAIRE}\b|{_NOTE_DE_REGISTRE})[^.;:!?\n]*"
+)
 
 
 def retirer_du_texte(
