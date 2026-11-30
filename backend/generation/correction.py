@@ -68,6 +68,9 @@ _CHAPTER_LEVEL_CHECKS = frozenset(
         # Un commentaire de révision se répare en réécrivant le chapitre, avec
         # une consigne qui ne parle plus de version précédente (11/09/2026).
         "meta_discours",
+        # Une réserve de travail (« à confirmer ») se répare en réécrivant la
+        # phrase pour affirmer, ou en la retirant (GramGold, 30/11/2026).
+        "reserve_de_travail",
         "coherence_chiffree",
         "troncature",
         "ordre_de_grandeur",
@@ -154,6 +157,7 @@ _CHECK_PRIORITY = (
     "desaccord_numerique",
     "contamination",
     "meta_discours",
+    "reserve_de_travail",
     "ordre_de_grandeur",
     "troncature",
     "ton_publicitaire",
@@ -179,6 +183,11 @@ _CHECK_LABELS = {
     "meta_discours": (
         "Passage où le chapitre parle de sa propre rédaction — le reformuler "
         "pour qu'il s'adresse au client"
+    ),
+    "reserve_de_travail": (
+        "Réserve de travail laissée dans le livrable (« à confirmer », « à "
+        "trancher », « données indisponibles ») — affirmer ce qui est établi, "
+        "retirer le reste"
     ),
     "coherence_chiffree": "Chiffre incohérent avec le prévisionnel client",
     "calcul_faux": "Calcul dont le résultat ne découle pas de ses termes",

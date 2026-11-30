@@ -275,14 +275,25 @@ def test_la_garde_sait_encore_mordre() -> None:
 def test_un_statut_traitee_se_prouve_par_le_chapitre_et_la_section() -> None:
     from generation.chapitres.runner import REGLES_DE_FOND
 
-    for nom, texte in (("règles de fond", REGLES_DE_FOND), ("chapitre 20", _prompt(BP, 20))):
-        plat = " ".join(texte.split())
-        assert "le chapitre ET la section" in plat, nom
-        assert "partiellement traitée" in plat, nom
-        assert "Dans le doute" in plat, nom
-        # CONTRE-ÉPREUVE : l'autre sens reste interdit — un sujet traité
-        # ailleurs n'est jamais « non traité » (`demande_contredite`).
-        assert "non traitée" in plat.lower() and "ailleurs" in plat, nom
+    plat = " ".join(REGLES_DE_FOND.split())
+    assert "le chapitre ET la section" in plat
+    assert "partiellement traitée" in plat
+    assert "Dans le doute" in plat
+    # CONTRE-ÉPREUVE : l'autre sens reste interdit — un sujet traité
+    # ailleurs n'est jamais « non traité » (`demande_contredite`).
+    assert "non traitée" in plat.lower() and "ailleurs" in plat
+
+
+def test_les_annexes_du_business_plan_ne_portent_plus_de_suivi_des_demandes() -> None:
+    """GramGold `e24f20dd` (30/11/2026) : « une annexe de suivi interne
+    laissée dans le document client ». Le suivi part au fichier de contrôle."""
+    consigne = " ".join(_prompt(BP, 20).split())
+    corps = consigne.split("-->", 1)[-1]
+    assert "JAMAIS sa place" in corps
+    assert "tableau de suivi des demandes" in corps
+    assert "à confirmer" in corps  # nommée comme interdite
+    # Plus aucune consigne qui DEMANDE un statut par demande.
+    assert "Chaque demande reçoit UN statut" not in corps
 
 
 # ── La chronologie, dans le prompt système du moteur structuré ──────────────

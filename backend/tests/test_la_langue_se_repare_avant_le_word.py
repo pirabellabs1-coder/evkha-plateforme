@@ -137,7 +137,7 @@ def test_ce_qui_n_est_pas_une_fuite_anglaise_reste_intact(texte: str) -> None:
         ("Un marché de 12MEUR.", "Un marché de 12\u00a0M€."),
         ("Montants (en MEUR)", "Montants (en M€)"),
         ("Une rémunération de 1500 EUR/mois.", "Une rémunération de 1500\u00a0€/mois."),
-        ("12 000 unite vendues.", "12 000 unités vendues."),
+        ("12 000 unite vendues.", "12\u00a0000 unités vendues."),
         ("1 unite livrée.", "1 unité livrée."),
         ("Volumes (en unite)", "Volumes (en unités)"),
         ("Le prix par unite baisse.", "Le prix par unité baisse."),
@@ -177,7 +177,7 @@ def test_la_reparation_est_idempotente() -> None:
     assert "déjà financé" in une_fois
     assert "l'ai" in une_fois
     assert "12\u00a0M€" in une_fois
-    assert "12 000 unités" in une_fois
+    assert "12\u00a0000 unités" in une_fois
 
 
 def test_l_apostrophe_suit_celle_du_texte() -> None:
@@ -236,7 +236,7 @@ def test_le_chapitre_est_repare_partout_ou_le_lecteur_lit() -> None:
     assert tableau.tableau.lignes == [
         ["Matériel", "12\u00a0M€"], ["Salaire", "1500\u00a0€/mois"],
     ]
-    assert [c.valeur for c in grille.cellules] == ["3,3\u00a0M€", "12 000 unités"]
+    assert [c.valeur for c in grille.cellules] == ["3,3\u00a0M€", "12\u00a0000 unités"]
     assert payload.resume == "Le financement est déjà bouclé."
 
 

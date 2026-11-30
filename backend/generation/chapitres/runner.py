@@ -2621,13 +2621,20 @@ def construire_prompt_chapitre(
     # elle rejoint la partie mise en cache. Rien pour un dossier créé avant sa
     # mise en service (`memoire_active` faux).
     from ..memoire.services import memoire_du_job  # noqa: PLC0415
+    from ..reserves import brief_sans_reserves  # noqa: PLC0415
 
     memoire = memoire_du_job(chapter.job)
     par_job = "\n\n".join([
         _bloc_socle(socle),
         *([memoire.bloc_pour_le_redacteur()] if memoire is not None else []),
         *([consigne_livrable] if consigne_livrable else []),
-        f"BRIEF_CLIENT :\n{json.dumps(dict(variables), ensure_ascii=False, sort_keys=True)}",
+        # Les réserves du porteur (« à confirmer », « à trancher avec
+        # l'expert-comptable ») ne partent pas au rédacteur : il les recopiait
+        # dans le livrable (GramGold `e24f20dd`, 30/11/2026). Elles vont au
+        # fichier de contrôle de la gérante (`generation.reserves`).
+        "BRIEF_CLIENT :\n" + json.dumps(
+            brief_sans_reserves(variables)[0], ensure_ascii=False, sort_keys=True
+        ),
         # Le sujet d'une demande n'est pas négociable.
         #
         # Étude de marché à l'export, cliente, 26/10/2026 : « la demande

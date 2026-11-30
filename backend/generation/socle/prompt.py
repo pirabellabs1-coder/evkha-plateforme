@@ -12,6 +12,7 @@ from datetime import date
 
 from catalog.models import DeliverableType
 
+from ..reserves import brief_sans_reserves
 from .referentiel import DefinitionDonnee, definitions_pour
 from .schema import unites_hint
 
@@ -558,7 +559,11 @@ def construire_prompt_socle(
         "précédente, écris-le dans le `libelle` : « donnée 2024, publication la "
         "plus récente disponible ». Ne traite jamais une année antérieure comme "
         "l'année en cours.",
-        f"BRIEF_CLIENT :\n{json.dumps(variables, ensure_ascii=False, sort_keys=True, indent=2)}",
+        # Même brief que celui des chapitres : sans les réserves du porteur
+        # (`generation.reserves`), sinon le socle les reprend comme des faits.
+        "BRIEF_CLIENT :\n" + json.dumps(
+            brief_sans_reserves(variables)[0], ensure_ascii=False, sort_keys=True, indent=2
+        ),
     ]
 
     if documents_client.strip():

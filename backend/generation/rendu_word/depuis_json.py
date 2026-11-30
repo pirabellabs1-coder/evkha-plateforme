@@ -505,8 +505,7 @@ def poser_les_insecables(document: DocumentWord) -> int:
     """
     from docx.oxml.ns import qn  # noqa: PLC0415
 
-    from generation.chapitres.typographie import AVANT_L_UNITE  # noqa: PLC0415
-    from generation.socle.schema import INSECABLE  # noqa: PLC0415
+    from generation.chapitres.typographie import espaces_typographiques  # noqa: PLC0415
 
     racines = [document.element.body]
     for section in document.sections:
@@ -518,20 +517,29 @@ def poser_les_insecables(document: DocumentWord) -> int:
         for paragraphe in racine.iter(qn("w:p")):
             noeuds = list(paragraphe.iter(qn("w:t")))
             textes = [n.text or "" for n in noeuds]
-            positions: set[int] = set()
-            for trouve in AVANT_L_UNITE.finditer("".join(textes)):
-                positions.update(range(trouve.start(), trouve.end()))
-            if not positions:
+            remplacer, inserer = espaces_typographiques("".join(textes))
+            if not remplacer and not inserer:
                 continue
+            # Une insertion devant le caractère `p` se pose à la FIN du morceau
+            # qui porte le chiffre `p - 1` (« 8 » | « % » → « 8␣ » | « % »).
             decalage = 0
             for noeud, texte in zip(noeuds, textes, strict=True):
-                if any(decalage <= p < decalage + len(texte) for p in positions):
-                    noeud.text = "".join(
-                        INSECABLE if decalage + i in positions else c
-                        for i, c in enumerate(texte)
-                    )
-                decalage += len(texte)
-            remplacees += len(positions)
+                fin = decalage + len(texte)
+                if any(decalage <= p < fin for p in remplacer) or any(
+                    decalage < p <= fin for p in inserer
+                ):
+                    morceaux = []
+                    for i, c in enumerate(texte):
+                        p = decalage + i
+                        if p in inserer and i > 0:
+                            morceaux.append(inserer[p])
+                        morceaux.append(remplacer.get(p, c))
+                    if fin in inserer:
+                        morceaux.append(inserer[fin])
+                    noeud.text = "".join(morceaux)
+                    noeud.set(qn("xml:space"), "preserve")
+                decalage = fin
+            remplacees += len(remplacer) + len(inserer)
     return remplacees
 
 

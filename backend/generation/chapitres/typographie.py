@@ -215,6 +215,11 @@ def reparer_texte(texte: str, *, prose: bool = True, anglais: bool = True) -> st
     corrige = reparer_langue(corrige, anglais=anglais) if prose else corrige
     corrige = reparer_les_nombres_sans_echelle(corrige) if prose else corrige
     corrige = _PARENTHESE_QUI_SE_REPETE.sub(r"\1", corrige) if prose else corrige
+    # « (à confirmer) », « , à trancher avec l'expert-comptable » : une réserve
+    # de travail dans un livrable (GramGold `e24f20dd`, 30/11/2026). Seules
+    # les formes dont le retrait ne change pas le reste ; les autres vont au
+    # gate (`generation.reserves`).
+    corrige = _sans_reserve(corrige) if prose else corrige
     # En dernier : la langue traduit « 12 MEUR » en « 12 M€ », avec une espace
     # ordinaire — la poser avant elle ne serait pas idempotent.
     return _espace_insecable_avant_l_unite(corrige)
@@ -228,14 +233,67 @@ def reparer_texte(texte: str, *, prose: bool = True, anglais: bool = True) -> st
 #: L'espace fine SÉCABLE (U+2009) en fait partie : elle coupe aussi la ligne
 #: (relecture du 31/10/2026). Lu aussi par le rendu Word
 #: (`depuis_json.poser_les_insecables`) : un seul motif (règle 5).
-AVANT_L_UNITE = re.compile(r"(?<=\d)[ \t ]+(?=(?:%|€|k€|M€|Md€)(?![\w]))")
+#:
+#: Business plan GramGold `e24f20dd` (30/11/2026), relu par la gérante :
+#: « 8% », « 2g » et des nombres coupés en fin de ligne. Trois trous de la
+#: même classe — le motif ne savait que REMPLACER une espace existante :
+#: - rien entre le chiffre et l'unité (« 8% ») : rien à remplacer, rien posé ;
+#: - les unités de masse n'étaient pas dans la liste (« 2g », « 10 g ») ;
+#: - l'espace entre les milliers (« 16 000 ») restait ordinaire, donc sécable.
+#: Les unités forment une liste FERMÉE, et c'est voulu : l'unité suit un
+#: chiffre et finit le mot (« 2 gros » n'est pas « 2 g ») ; « G » majuscule
+#: (« 4G ») n'en est pas une.
+UNITES = r"%|€|k€|M€|Md€|CHF|\$|kg|mg|g|oz"
+AVANT_L_UNITE = re.compile(rf"(?<=\d)[ \t ]+(?=(?:{UNITES})(?![\w]))")
+#: Le chiffre COLLÉ à son unité : la position où insérer l'insécable.
+COLLE_A_L_UNITE = re.compile(rf"(?<=\d)(?=(?:{UNITES})(?![\w]))")
+#: Un nombre écrit en groupes de trois : « 16 000 », « 1 333 523 ». Le premier
+#: groupe a UN à TROIS chiffres — « en 2025 300 jetons » n'est pas un nombre.
+NOMBRE_EN_MILLIERS = re.compile(
+    r"(?<![\d,.])\d{1,3}(?:[ \t  ]\d{3})+(?![\d])"
+)
+_ESPACE_DANS_LE_NOMBRE = re.compile(r"[ \t  ]")
 _AVANT_L_UNITE = AVANT_L_UNITE
+
+
+def _sans_reserve(texte: str) -> str:
+    from ..reserves import retirer_du_texte  # noqa: PLC0415
+
+    return retirer_du_texte(texte)[0]
 
 
 def _espace_insecable_avant_l_unite(texte: str) -> str:
     from ..socle.schema import INSECABLE  # noqa: PLC0415 — la même insécable que le rendu
 
-    return _AVANT_L_UNITE.sub(INSECABLE, texte)
+    # L'insécable du socle (`socle.schema._nombre_francais`) : un seul
+    # séparateur de milliers dans tout le document.
+    texte = NOMBRE_EN_MILLIERS.sub(
+        lambda m: _ESPACE_DANS_LE_NOMBRE.sub(INSECABLE, m.group(0)), texte
+    )
+    texte = _AVANT_L_UNITE.sub(INSECABLE, texte)
+    return COLLE_A_L_UNITE.sub(INSECABLE, texte)
+
+
+def espaces_typographiques(texte: str) -> tuple[dict[int, str], dict[int, str]]:
+    """Ce qu'il faut poser dans `texte`, sans le modifier : (remplacements,
+    insertions), chacun position → caractère.
+
+    Pour le rendu Word, qui corrige un paragraphe éclaté en morceaux : un
+    remplacement change le caractère à cette position ; une insertion pose le
+    caractère DEVANT elle. Mêmes motifs que `_espace_insecable_avant_l_unite`
+    (règle 5) ; rien n'est rendu quand le texte est déjà juste (idempotente).
+    """
+    from ..socle.schema import INSECABLE  # noqa: PLC0415
+
+    remplacer: dict[int, str] = {}
+    for nombre in NOMBRE_EN_MILLIERS.finditer(texte):
+        for espace in _ESPACE_DANS_LE_NOMBRE.finditer(nombre.group(0)):
+            remplacer[nombre.start() + espace.start()] = INSECABLE
+    for trouve in AVANT_L_UNITE.finditer(texte):
+        for p in range(trouve.start(), trouve.end()):
+            remplacer[p] = INSECABLE
+    inserer = {trouve.start(): INSECABLE for trouve in COLLE_A_L_UNITE.finditer(texte)}
+    return {p: c for p, c in remplacer.items() if texte[p] != c}, inserer
 
 
 def _borne(modele: Any, nom: str) -> int | None:

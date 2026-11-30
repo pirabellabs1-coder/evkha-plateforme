@@ -84,7 +84,7 @@ def test_ce_qui_n_est_pas_une_ponctuation_reste_intact(texte: str) -> None:
 @pytest.mark.parametrize(
     "texte",
     [
-        "Un chiffre d'affaires de 1 250 000\u00a0€",
+        "Un chiffre d'affaires de 1\u00a0250\u00a0000\u00a0€",
         "Une croissance de 3,4\u00a0% par an",
         "Le montant est de 12,5\u00a0M€ en 2026",
         'Il a dit "non" au projet',
@@ -245,7 +245,7 @@ def test_une_unite_ne_se_separe_jamais_de_son_nombre() -> None:
     pages — « 24 802 » en fin de ligne, « € » au début de la suivante.
     """
     assert reparer_texte("Il atteint 24 802 € et 5 % par an.") == (
-        "Il atteint 24 802\u00a0€ et 5\u00a0% par an."
+        "Il atteint 24\u00a0802\u00a0€ et 5\u00a0% par an."
     )
     assert reparer_texte("Soit 12 k€, 3 M€ et 1 Md€.") == (
         "Soit 12\u00a0k€, 3\u00a0M€ et 1\u00a0Md€."

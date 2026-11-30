@@ -928,6 +928,36 @@ def _check_meta_discours(job: GenerationJob) -> list[GateFailure]:
     return failures
 
 
+def _check_reserves_de_travail(job: GenerationJob) -> list[GateFailure]:
+    """Le livrable porte-t-il encore une réserve de travail ?
+
+    « J'ai entre 40 et 50 ans, à confirmer précisément », « données
+    indisponibles » : la gérante a relevé douze « à confirmer » dans le
+    business plan GramGold `e24f20dd` (30/11/2026) — « aucune mention
+    d'incertitude ni aucune note interne ne doit apparaître dans le livrable ».
+
+    Les formes réparables sans réécrire (parenthèse, incise) sont déjà
+    retirées par la typographie ; ce qui arrive ici demande une phrase
+    nouvelle. Le motif cite la phrase, retrouvable dans le chapitre (règle 2).
+    """
+    from .reserves import reserves_du_livrable  # noqa: PLC0415
+
+    failures: list[GateFailure] = []
+    for chapter in job.chapters.filter(status=ChapterStatus.DONE):
+        for extrait in reserves_du_livrable(chapter.content or "")[:3]:
+            failures.append(GateFailure(
+                check="reserve_de_travail",
+                chapter_number=chapter.chapter_number,
+                detail=(
+                    f"« {extrait} ». Le document est écrit par le porteur pour "
+                    "convaincre : reformule pour affirmer ce qui est établi, et "
+                    "retire ce qui ne l'est pas — sans « à confirmer », « à "
+                    "trancher » ni « données indisponibles »."
+                ),
+            ))
+    return failures
+
+
 #: Ce qui designe une grandeur de MARCHE, sans rapport avec la taille du projet.
 #:
 #: Un marche national, un secteur, une filiere se chiffrent en milliards la ou
@@ -2539,6 +2569,7 @@ def run_delivery_gate(job: GenerationJob) -> GateReport:
     failures.extend(_check_completude_chapitres(job, sections))
     failures.extend(_check_contamination(job, livrees))
     failures.extend(_check_meta_discours(job))
+    failures.extend(_check_reserves_de_travail(job))
     failures.extend(_check_numeric_coherence(job, livrees))
     failures.extend(_check_verticales(job, livrees))
     failures.extend(_check_truncation(livrees))

@@ -157,9 +157,9 @@ def test_dans_l_annexe_l_explication_prend_la_place() -> None:
     scenario = _origine(_Donnee(Fiabilite.SCENARIO, "données du projet"))
 
     assert "données du projet" not in declaree
-    assert declaree == "Déclarée — fournie par vous, dans votre dossier"
+    assert declaree == "Déclarée — issue du dossier du porteur"
     assert "données du projet" not in scenario
-    assert scenario == "Hypothèse — posée pour raisonner, à confirmer"
+    assert scenario == "Hypothèse — retenue pour construire le prévisionnel"
 
 
 def test_dans_l_annexe_une_vraie_source_reste_citee() -> None:

@@ -209,9 +209,9 @@ def test_le_word_ne_garde_aucune_espace_ordinaire_avant_l_unite() -> None:
     remplacees = poser_les_insecables(document)
 
     textes = [p.text for p in document.paragraphs]
-    assert remplacees == 3
-    assert textes[0] == "Une croissance de 23,4 % par an et 30 000 € HT."
-    assert textes[1] == "soit 1 200 € par mission"
+    assert remplacees == 5
+    assert textes[0] == "Une croissance de 23,4 % par an et 30 000 € HT."
+    assert textes[1] == "soit 1 200 € par mission"
     assert poser_les_insecables(document) == 0, "idempotente"
 
 
@@ -232,13 +232,14 @@ def test_l_insecable_se_pose_a_travers_les_morceaux_et_en_pied_de_page() -> None
     document.add_paragraph("fine 30 000 €")
     document.sections[0].footer.paragraphs[0].text = "dont 12 % du total"
 
-    assert poser_les_insecables(document) == 4
+    assert poser_les_insecables(document) == 7
     assert [p.text for p in document.paragraphs] == [
-        "soit 30 000 € HT", "soit 30 000 €", "fine 30 000 €",
+        "soit 30 000 € HT", "soit 30 000 €", "fine 30 000 €",
     ]
     assert document.sections[0].footer.paragraphs[0].text == "dont 12 % du total"
-    # CONTRE-ÉPREUVE : l'espace fine ENTRE les milliers ne bouge pas.
-    assert "30 000" in document.paragraphs[2].text
+    # L'espace fine SÉCABLE entre les milliers coupait le nombre en fin de
+    # ligne (GramGold `e24f20dd`, 30/11/2026) : elle devient insécable.
+    assert "30 000" in document.paragraphs[2].text
 
 
 def test_la_passe_part_avant_l_enregistrement_de_l_etude() -> None:

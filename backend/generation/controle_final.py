@@ -62,6 +62,7 @@ REPARABLES_PAR_CHAPITRE = frozenset({
     # réécriture est réservée aux défauts qu'on sait juger.
     "calcul_faux",
     "meta_discours",
+    "reserve_de_travail",
     "valeur_nulle",
     "couverture_socle",
     "hierarchie_marches",

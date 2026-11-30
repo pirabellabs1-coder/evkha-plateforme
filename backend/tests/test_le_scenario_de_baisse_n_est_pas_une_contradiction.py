@@ -161,11 +161,11 @@ def test_un_nombre_rond_suivi_de_de_prend_son_mot_d_echelle() -> None:
 
 
 def test_un_nombre_non_rond_perd_seulement_son_de() -> None:
-    assert reparer_texte("un marché de 275 400 de dollars") == "un marché de 275 400 dollars"
+    assert reparer_texte("un marché de 275 400 de dollars") == "un marché de 275\u00a0400 dollars"
 
 
 def test_un_de_legitime_n_est_pas_touche() -> None:
     """Contre-épreuve : « 5 000 de plus » est correct, et la réparation est idempotente."""
-    texte = "Il en faut 5 000 de plus, soit 395 millions de personnes."
+    texte = "Il en faut 5\u00a0000 de plus, soit 395 millions de personnes."
 
     assert reparer_texte(texte) == texte

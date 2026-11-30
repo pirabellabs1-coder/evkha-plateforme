@@ -63,7 +63,7 @@ def test_la_coquille_de_son_audit_disparait() -> None:
     assert "(188" not in repare
     # Ce qui compte survit : la base, le taux et le résultat.
     assert "0,1" in repare
-    assert "188 000" in repare
+    assert "188\u00a0000" in repare
 
 
 @pytest.mark.parametrize(

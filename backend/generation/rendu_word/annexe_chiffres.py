@@ -63,9 +63,13 @@ _NATURE: dict[str, str] = {
 
 _EXPLICATION: dict[str, str] = {
     Fiabilite.OBSERVEE: "publiée par la source citée",
-    Fiabilite.DECLAREE: "fournie par vous, dans votre dossier",
+    Fiabilite.DECLAREE: "issue du dossier du porteur",
     Fiabilite.ESTIMEE: "construite par recoupement, faute de publication",
-    Fiabilite.SCENARIO: "posée pour raisonner, à confirmer",
+    # « à confirmer » sur chaque ligne d'un business plan lu par des banques :
+    # la gérante, sur GramGold `e24f20dd` (30/11/2026) — « aucune mention
+    # d'incertitude ne doit apparaître dans le livrable ». Une hypothèse de
+    # prévisionnel se DIT, elle ne s'excuse pas.
+    Fiabilite.SCENARIO: "retenue pour construire le prévisionnel",
 }
 
 
@@ -209,10 +213,11 @@ def blocs_annexe(socle: Socle) -> list[dict[str, Any]]:
             "texte": (
                 "Chaque chiffre de cette étude est repris ci-dessous avec son "
                 "origine. « Vérifiée » signifie publiée par la source citée ; "
-                "« déclarée », fournie par vous ; « estimée », construite par "
-                "recoupement faute de publication ; « hypothèse », posée pour "
-                "raisonner et à confirmer. Les valeurs calculées portent leur "
-                "calcul, pour que vous puissiez le refaire."
+                "« déclarée », issue du dossier du porteur ; « estimée », "
+                "construite par recoupement faute de publication ; "
+                "« hypothèse », retenue pour construire le prévisionnel. Les "
+                "valeurs calculées portent leur calcul, pour qu'il puisse être "
+                "refait."
             ),
         },
         {

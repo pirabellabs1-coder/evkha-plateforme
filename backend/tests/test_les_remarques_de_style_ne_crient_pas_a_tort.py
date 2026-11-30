@@ -109,7 +109,7 @@ def _zeros_signales(cellule: str) -> int:
     "Mouvement : Rémunération du président | 0 € | Choix de gestion : non rémunéré "
     "la première année",
     "Donnée : Masse salariale, exercice 2027 (0 salarié) | 0 € | 2027 | Hypothèse — "
-    "posée pour raisonner, à confirmer",
+    "retenue pour construire le prévisionnel",
 ])
 def test_un_zero_decide_ou_annote_par_l_annexe_n_est_pas_signale(cellule: str) -> None:
     assert _zeros_signales(cellule) == 0
