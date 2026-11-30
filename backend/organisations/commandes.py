@@ -257,6 +257,15 @@ def variables_de_commande(
         # fiche sans charte donne un document neutre, jamais la charte d'un
         # tiers. La mention de confidentialité, elle, reste celle de l'abonnée.
         marque.update(charte_du_projet(projet))
+    elif organisation.marque_par_fiche_client:
+        # Sans fiche, une organisation dont la marque vient de chaque client
+        # n'a pas de charte : « Ma marque » lui est masqué (01/12/2026), et ce
+        # qui y reste — souvent la charte d'un ancien client — ne se voit ni ne
+        # se corrige. Document neutre plutôt que la charte d'un tiers.
+        from generation.rendering import VARIABLES_DE_CHARTE  # noqa: PLC0415
+
+        for cle in VARIABLES_DE_CHARTE:
+            marque[cle] = ""
     variables.update({cle: valeur for cle, valeur in marque.items() if valeur})
 
     manquants = [

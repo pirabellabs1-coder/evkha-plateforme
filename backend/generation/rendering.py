@@ -348,6 +348,33 @@ VARIABLES_DE_MARQUE: tuple[str, ...] = (
     "MENTION_CONFIDENTIALITE",
 )
 
+#: La part de la marque qui HABILLE le document (logo, couleurs) — sans le nom
+#: ni la mention de confidentialité. C'est elle qu'une fiche client remplace,
+#: et elle qu'une organisation sans « Ma marque » n'imprime pas.
+VARIABLES_DE_CHARTE: tuple[str, ...] = tuple(
+    cle for cle in VARIABLES_DE_MARQUE
+    if cle not in ("NOM_ENTREPRISE", "MENTION_CONFIDENTIALITE")
+)
+
+
+def _organisation_sans_ma_marque(job: GenerationJob) -> bool:
+    """Vrai pour un dossier SANS fiche d'une organisation marquée par client.
+
+    Elle ne voit plus « Ma marque » (01/12/2026) : ce qui y reste — souvent la
+    charte d'un ancien client — ne se voit ni ne se corrige. La règle se juge
+    au RENDU, pas seulement à la commande : un dossier passé avant, relancé ou
+    re-rendu, porte encore dans son brief une copie de « Ma marque ».
+    """
+    if getattr(getattr(job, "order", None), "projet", None) is not None:
+        return False
+    try:
+        from organisations.liaison import organisation_du_job  # noqa: PLC0415
+
+        organisation = organisation_du_job(job)
+    except Exception:  # noqa: BLE001 — la marque ne tue pas un rendu
+        return False
+    return getattr(organisation, "marque_par_fiche_client", False) is True
+
 
 @dataclass(frozen=True)
 class BrandingContext:
@@ -436,6 +463,11 @@ def logo_du_job(job: GenerationJob, reference: str) -> tuple[str, str]:
     except Exception:  # noqa: BLE001 — la marque ne tue pas un rendu
         organisation = None
     actuel = str(getattr(organisation, "logo_url", "") or "")
+    # Une organisation dont la marque vient de chaque fiche n'a plus d'écran
+    # « Ma marque » : ce qu'il y reste ne se voit ni ne se corrige, et ne
+    # s'imprime donc pas (01/12/2026).
+    if getattr(organisation, "marque_par_fiche_client", False) is True:
+        actuel = ""
     if actuel and actuel != reference and (
         actuel.startswith(("http://", "https://")) or _fichier_local_lisible(actuel)
     ):
@@ -458,6 +490,9 @@ def extract_branding(job: GenerationJob) -> BrandingContext:
             variables = {k: str(v) for k, v in raw.items() if v}
     except Exception:  # noqa: BLE001 – intake optionnel
         pass
+    if _organisation_sans_ma_marque(job):
+        for cle in VARIABLES_DE_CHARTE:
+            variables.pop(cle, None)
 
     logo_url, _ = logo_du_job(job, _depouiller_url_tally(variables.get("LOGO_URL", "")))
 
