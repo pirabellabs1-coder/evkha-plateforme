@@ -19,7 +19,7 @@ from catalog.models import DeliverableType, Offer
 from generation.models import DocumentClientLu, GenerationJob, StatutLecture
 from intake.models import IntakeSource, IntakeStatus, IntakeSubmission
 from orders.models import Order
-from organisations.models import CategorieFichier, PieceJointe
+from organisations.models import PieceJointe
 from tests.test_lot4_espace_client import Agence
 
 pytestmark = pytest.mark.django_db
@@ -39,7 +39,9 @@ def _medias(tmp_path: Path) -> Any:
         yield
 
 
-def _dossier(type_livrable: str, brief: dict[str, str], *images: str) -> GenerationJob:
+def _dossier(
+    type_livrable: str, brief: dict[str, str], *images: str, categorie: str = "document",
+) -> GenerationJob:
     agence = Agence("GramGold", f"porteur-{type_livrable}@exemple.fr")
     offre, _ = Offer.objects.get_or_create(
         slug=f"photo-{type_livrable}", defaults={"name": "BP", "deliverable_type": type_livrable},
@@ -54,7 +56,7 @@ def _dossier(type_livrable: str, brief: dict[str, str], *images: str) -> Generat
     job = GenerationJob.objects.create(order=commande, deliverable_type=type_livrable)
     for rang, nom in enumerate(images):
         piece = PieceJointe(
-            organisation=agence.organisation, categorie=CategorieFichier.DOCUMENT,
+            organisation=agence.organisation, categorie=categorie,
             nom_original=nom, type_mime="image/png", taille_octets=10,
             depose_par=agence.contact,
         )
@@ -118,3 +120,16 @@ def test_hors_business_plan_rien_n_est_pose() -> None:
         DeliverableType.MARKET_STUDY, {"ELEMENTS": "la photo de Mikaël"}, "photo.png",
     )
     assert portrait_du_porteur(job).octets is None
+
+
+def test_le_logo_d_un_client_n_est_jamais_pris_pour_la_photo() -> None:
+    """Le parcours « ajouter un client » : le logo de la fiche client est une
+    image du dossier ; même nommée « photo », ce n'est pas le porteur."""
+    from generation.portrait import portrait_du_porteur
+
+    job = _dossier(
+        DeliverableType.BUSINESS_PLAN, {"ELEMENTS": "la photo de Mikaël"},
+        "photo-logo.png", categorie="logo_client",
+    )
+    assert portrait_du_porteur(job).octets is None
+

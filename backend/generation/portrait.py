@@ -69,6 +69,10 @@ def portrait_du_porteur(job: Any, logo_reference: str = "") -> Portrait:
         piece = document.piece
         if piece is None or not str(document.nom).casefold().endswith(_IMAGES):
             continue
+        # Un logo n'est jamais la photo du porteur : ni celui de la marque de
+        # l'abonnée (« Ma marque »), ni celui d'un client de sa fiche.
+        if str(getattr(piece, "categorie", "")) in {"logo", "logo_client"}:
+            continue
         try:
             url = piece.fichier.url
         except Exception:  # noqa: BLE001 — fichier purgé
