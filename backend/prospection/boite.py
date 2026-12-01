@@ -475,7 +475,11 @@ def _message_d_erreur(exc: BaseException) -> str:
 
 def etat() -> dict[str, object]:
     """Ce que l'écran affiche : la boîte est-elle réglée, et le dernier relevé."""
-    dernier = cache.get(CLE_ETAT) or {}
+    try:
+        dernier = cache.get(CLE_ETAT) or {}
+    except Exception:  # noqa: BLE001 — un cache indisponible ne fait pas tomber l'écran
+        _log.warning("État de la boîte illisible (cache indisponible)", exc_info=True)
+        dernier = {}
     return {
         "configuree": configuree(),
         "adresse": adresse_de_la_boite(),

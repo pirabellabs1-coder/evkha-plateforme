@@ -28,22 +28,30 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--e-1);
+  /* Les pastilles côte à côte, pas en colonne : une ligne reste basse. */
+  min-width: 9rem;
 }
 
 .aud-tag {
   display: inline-block;
-  padding: 2px var(--e-2);
+  padding: 0 var(--e-2);
   border: 1px solid var(--evkha-bordure-forte);
   border-radius: 999px;
-  font-size: 0.8125rem;
+  font-size: var(--t-xs);
   line-height: 1.5;
   white-space: nowrap;
 }
 
 .aud-tags-choix summary {
   cursor: pointer;
-  font-size: 0.8125rem;
+  font-size: var(--t-xs);
+  color: var(--texte-doux);
   text-decoration: underline;
+  list-style: none;
+}
+
+.aud-tags-choix summary::-webkit-details-marker {
+  display: none;
 }
 
 .aud-tags-choix fieldset {
@@ -83,4 +91,9 @@
   display: grid;
   gap: var(--e-3);
   margin-top: var(--e-3);
+}
+
+/* Une date de cellule tient sur une ligne. */
+.aud-date {
+  white-space: nowrap;
 }

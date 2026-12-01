@@ -2203,3 +2203,88 @@
   gap: var(--e-3);
   padding-top: var(--e-4);
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * DENSITÉ (01/12/2026)
+ *
+ * Demande de la gérante : des textes plus petits et des tableaux nets, aux
+ * colonnes alignées, « comme Systeme.io ». Une règle COMMUNE, posée ici pour
+ * tout l'administration — pas écran par écran (règle 4) : un tableau ajouté
+ * demain naît dense et aligné.
+ *
+ * - l'échelle typographique de la console descend d'un cran (le site public
+ *   garde la sienne : ces jetons ne sont redéfinis que dans `.console`) ;
+ * - une ligne de tableau est basse et CENTRÉE verticalement : les valeurs
+ *   d'une même ligne se lisent sur une seule horizontale ;
+ * - les actions d'une ligne restent côte à côte, sans pousser le tableau
+ *   hors de son cadre.
+ * Les cibles tactiles gardent leurs 44 px sous un pointeur grossier.
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+.console {
+  --t-base: 0.875rem;
+  --t-md: 1rem;
+  --t-lg: 1.25rem;
+  --t-xl: 1.5rem;
+  --t-2xl: 1.875rem;
+}
+
+.console-titre-page {
+  font-size: clamp(1.5rem, 1.25rem + 1vw, 2rem);
+}
+
+.console .carte {
+  padding: var(--e-5);
+}
+
+.console .carte-entete {
+  margin-bottom: var(--e-4);
+}
+
+.console .chiffre {
+  padding: var(--e-4);
+}
+
+.console .tableau thead th {
+  padding: 10px var(--e-3);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.console .tableau tbody td,
+.console .tableau tbody th {
+  padding: 10px var(--e-3);
+  vertical-align: middle;
+}
+
+/* La première et la dernière colonne gardent l'air du cadre. */
+.console .tableau tr > :first-child {
+  padding-left: var(--e-4);
+}
+
+.console .tableau tr > :last-child {
+  padding-right: var(--e-4);
+}
+
+.console .tableau .carte-note {
+  font-size: var(--t-xs);
+  line-height: 1.35;
+}
+
+/* Les gestes d'une ligne : côte à côte, jamais empilés. */
+.console .tableau td [class*="actions"] {
+  flex-wrap: nowrap;
+}
+
+.console .tableau .bouton-sm {
+  min-height: 30px;
+  padding: 2px 10px;
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .console .tableau .bouton-sm {
+    min-height: 44px;
+  }
+}

@@ -232,7 +232,7 @@ export function AudienceAdmin() {
                 <tr>
                   <th scope="col">Adresse e-mail</th>
                   <th scope="col">Tags</th>
-                  <th scope="col">Ressources et inscriptions</th>
+                  <th scope="col">Provenance</th>
                   <th scope="col">Newsletter</th>
                   <th scope="col">Dernière demande</th>
                   <th scope="col">
@@ -260,23 +260,25 @@ export function AudienceAdmin() {
                       {contact.inscrit_a_la_lettre ? (
                         <>
                           Oui
-                          <div className="carte-note">depuis le {f.date(contact.lettre_le)}</div>
+                          <div className="carte-note aud-date">depuis le {f.dateCourte(contact.lettre_le)}</div>
                           {contact.rebond_le && (
                             <div className="carte-note">
-                              adresse en rebond depuis le {f.date(contact.rebond_le)} : plus rien ne lui part
+                              en rebond depuis le {f.dateCourte(contact.rebond_le)} : plus rien ne lui part
                             </div>
                           )}
                         </>
                       ) : contact.desinscrit_le ? (
                         <>
                           Non
-                          <div className="carte-note">désinscrite le {f.date(contact.desinscrit_le)}</div>
+                          <div className="carte-note aud-date">désinscrite le {f.dateCourte(contact.desinscrit_le)}</div>
                         </>
                       ) : (
                         "Non"
                       )}
                     </td>
-                    <td className="console-tabulaire">{f.dateHeure(contact.derniere_demande_le)}</td>
+                    <td className="console-tabulaire" title={f.dateHeure(contact.derniere_demande_le)}>
+                      {f.dateCourte(contact.derniere_demande_le)}
+                    </td>
                     <td>
                       <div className="aud-actions">
                         {contact.inscrit_a_la_lettre && (
