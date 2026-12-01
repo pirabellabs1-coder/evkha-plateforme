@@ -104,8 +104,11 @@ from generation.services import _BUDGET_EUR_BY_TYPE
 # précédent […] complètement »), avec le retour du modèle à `claude-sonnet-5`.
 # La stratégie à 6,60 € et non 6,50 € : 6,52 € observés en Sonnet 5, et
 # `plafonds_sous_calibres` refuse un plafond sous le coût réel.
+#
+# L'étude de marché relevée à 9,50 € le 01/12/2026 : à 8,00 €, les deux
+# études lancées depuis le 02/11 ont été coupées à un chapitre de la fin.
 DECISION_CLIENTE = {
-    DeliverableType.MARKET_STUDY: Decimal("8.00"),
+    DeliverableType.MARKET_STUDY: Decimal("9.50"),
     DeliverableType.BUSINESS_PLAN: Decimal("8.00"),
     DeliverableType.BUSINESS_STRATEGY: Decimal("6.60"),
     DeliverableType.COMPETITOR_STUDY: Decimal("4.50"),

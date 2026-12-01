@@ -559,7 +559,17 @@ def max_tokens_for_job(
 #: 6,50 € : un dossier réel a coûté 6,52 € en Sonnet 5, et
 #: `plafonds_sous_calibres` le couperait avant la fin.
 PLAFOND_PAR_LIVRABLE: dict[str, Decimal] = {
-    DeliverableType.MARKET_STUDY:      Decimal("8.0000"),
+    DeliverableType.MARKET_STUDY:      Decimal("9.5000"),
+    # Relevé de 8,00 à 9,50 € le 01/12/2026, sur décision de l'exploitant.
+    #
+    # Les DEUX études de marché lancées après le retour à Sonnet 5 ont été
+    # coupées au plafond de 8,00 € à un chapitre de la fin : `5438a832`
+    # (02/11, 8,19 €) et `b41aaad4` (30/11, 8,10 €, 22 chapitres sur 23). Il
+    # leur manquait « Réponses essentielles au client » (~0,53 €), puis la
+    # relecture. Le coût a monté depuis le 23/10 (6,70 € pour `dd30db73`) avec
+    # les consignes ajoutées fin octobre : la fiche projet seule est passée de
+    # 0,60 € à 0,96 €.
+    #
     # Relevé de 6,50 à 8,00 € le 18/08/2026, sur décision de la cliente.
     #
     # Le business plan `256e63d8` s'est arrêté à 21 chapitres sur 22 : le
@@ -594,7 +604,9 @@ PLAFOND_PAR_LIVRABLE: dict[str, Decimal] = {
 #: pas l'exemple. Les plafonds ne se contentent plus d'être des nombres : ils
 #: déclarent sur quoi ils ont été mesurés, ce qui rend l'écart CALCULABLE.
 COUT_OBSERVE_MAX_EUR: dict[str, Decimal] = {
-    DeliverableType.MARKET_STUDY:      Decimal("7.7200"),
+    # 8,19 € : `5438a832`, coupé AVANT la fin — c'est un minorant, le coût
+    # complet est plus haut (01/12/2026).
+    DeliverableType.MARKET_STUDY:      Decimal("8.1900"),
     DeliverableType.BUSINESS_PLAN:     Decimal("7.9300"),
     DeliverableType.BUSINESS_STRATEGY: Decimal("6.5200"),
     DeliverableType.COMPETITOR_STUDY:  Decimal("3.1600"),

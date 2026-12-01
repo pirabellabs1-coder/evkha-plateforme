@@ -60,7 +60,7 @@ def test_un_plafond_trop_bas_est_bien_signale(monkeypatch: pytest.MonkeyPatch) -
 
     assert motifs, "un plafond de 8 € ne couvre pas une étude de marché en Opus"
     joints = " ".join(motifs)
-    assert "15.44" in joints, joints
+    assert "16.38" in joints, joints  # 8,19 € observés × 2 (01/12/2026)
     assert "8.00" in joints, joints
 
 
