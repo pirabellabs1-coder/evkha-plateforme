@@ -55,9 +55,13 @@ class Place:
     disponible_le: datetime | None
     #: L'étape d'avant n'a plus aucun message vivant : il ne partira jamais.
     rompue: bool = False
+    #: Un message qui RÉPOND à une réponse du prospect : hors séquence.
+    reponse: bool = False
 
     @property
     def libelle(self) -> str:
+        if self.reponse:
+            return "Réponse"
         return "Premier message" if self.etape == 0 else f"Relance {self.etape}"
 
 
@@ -100,8 +104,18 @@ def _delai(message: Message) -> timedelta:
 
 
 def _places_d_un_prospect(
-    messages: list[Message], maintenant: datetime
+    tous: list[Message], maintenant: datetime
 ) -> dict[str, Place]:
+    # Les réponses à un prospect ne comptent pas dans sa séquence : une
+    # réponse envoyée n'est pas un « premier message parti », et elle part dès
+    # qu'elle est validée.
+    places: dict[str, Place] = {
+        str(m.id): Place(0, m.statut != StatutMessage.ENVOYE, m.envoye_le or m.created_at,
+                         reponse=True)
+        for m in tous
+        if m.en_reponse_a_id is not None
+    }
+    messages = [m for m in tous if m.en_reponse_a_id is None]
     etapes = _etapes(messages)
     vivants: dict[int, list[Message]] = {}
     envoyes: dict[int, list[Message]] = {}
@@ -112,7 +126,6 @@ def _places_d_un_prospect(
         if message.statut == StatutMessage.ENVOYE and message.envoye_le is not None:
             envoyes.setdefault(etape, []).append(message)
 
-    places: dict[str, Place] = {}
     for message in messages:
         etape = etapes[str(message.id)]
         if message.statut == StatutMessage.ENVOYE:

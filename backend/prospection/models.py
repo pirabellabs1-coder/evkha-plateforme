@@ -244,6 +244,16 @@ class Message(UUIDModel):
     #: un rebond ou une plainte arrivés après la correction auraient frappé la
     #: NOUVELLE adresse de la fiche, pas celle qui a rebondi.
     destinataire = models.CharField(max_length=254, blank=True, default="")
+    #: La réponse du prospect à laquelle CE message répond (proposé par
+    #: `agents.proposer_la_suite`). Un tel message n'est pas une relance : il
+    #: part à quelqu'un qui a répondu, hors de la séquence (`file`, `services`).
+    en_reponse_a = models.ForeignKey(
+        "Reponse",
+        on_delete=models.SET_NULL,
+        related_name="suites",
+        null=True,
+        blank=True,
+    )
 
     class Meta:
         ordering = ["-created_at"]
@@ -445,3 +455,58 @@ class Evenement(UUIDModel):
 
     def __str__(self) -> str:
         return f"{self.message_id} · {self.type}"
+
+
+class CategorieReponse(models.TextChoices):
+    """Ce que dit la réponse, jugé par l'agent (`agents.proposer_la_suite`)."""
+
+    INTERESSE = "interesse", "Intéressé"
+    QUESTION = "question", "Pose une question"
+    PLUS_TARD = "plus_tard", "Pas maintenant"
+    PAS_INTERESSE = "pas_interesse", "Pas intéressé"
+    DESINSCRIPTION = "desinscription", "Demande à ne plus recevoir"
+    AUTRE = "autre", "Autre"
+
+
+class Reponse(UUIDModel):
+    """Un courriel reçu dans la boîte de la prospection (`prospection.boite`).
+
+    Relevé tel quel, rattaché au prospect par l'adresse de l'expéditeur. Les
+    réponses AUTOMATIQUES (absence, accusé de réception, rejet du serveur) sont
+    gardées mais n'arrêtent rien et ne se proposent pas à l'agent : un
+    « je suis en congés » n'est pas une réponse.
+    """
+
+    #: L'en-tête Message-ID du courriel : une réponse relevée deux fois ne
+    #: s'enregistre qu'une fois.
+    id_courriel = models.CharField(max_length=300, unique=True)
+    prospect = models.ForeignKey(
+        Prospect, on_delete=models.SET_NULL, related_name="reponses", null=True, blank=True
+    )
+    #: Le dernier message parti à ce prospect quand la réponse est arrivée.
+    message = models.ForeignKey(
+        Message, on_delete=models.SET_NULL, related_name="reponses", null=True, blank=True
+    )
+    expediteur = models.CharField(max_length=254)
+    nom_expediteur = models.CharField(max_length=200, blank=True)
+    objet = models.CharField(max_length=300, blank=True)
+    #: Le texte écrit par la personne, sans la citation de notre message.
+    texte = models.TextField(blank=True)
+    recue_le = models.DateTimeField()
+    automatique = models.BooleanField(default=False)
+    #: Ce que le serveur de réception dit de l'expéditeur (SPF/DKIM/DMARC) :
+    #: vrai authentifié, faux usurpé, vide inconnu. Une réponse déclarée
+    #: usurpée n'a AUCUN effet automatique (`boite.enregistrer`).
+    authentifiee = models.BooleanField(null=True, blank=True)
+    categorie = models.CharField(max_length=16, choices=CategorieReponse.choices, blank=True)
+    resume = models.TextField(blank=True)
+    analysee_le = models.DateTimeField(null=True, blank=True)
+    #: Lue par un humain : elle quitte la liste « à traiter ».
+    traitee_le = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-recue_le"]
+        indexes = [models.Index(fields=["traitee_le"])]
+
+    def __str__(self) -> str:
+        return f"{self.expediteur} · {self.objet[:40]}"

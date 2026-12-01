@@ -8,6 +8,8 @@ balise. Largeur bornée à 600 px, la norme e-mail.
 """
 from __future__ import annotations
 
+import html
+
 #: L'or EVKHA, repris de la charte de l'espace admin.
 _OR = "#c8a24a"
 
@@ -44,8 +46,10 @@ _GABARIT = """\
 
 def enrober(objet: str, corps_html: str, lien_desinscription: str) -> str:
     """Rend l'e-mail complet : le corps mis en page dans le gabarit EVKHA."""
+    # L'objet peut venir d'une réponse reçue (`agents.proposer_la_suite`) :
+    # échappé, il ne referme pas le <title>.
     return _GABARIT.format(
-        objet=objet,
+        objet=html.escape(objet),
         corps=corps_html,
         lien=lien_desinscription,
         accent=_OR,

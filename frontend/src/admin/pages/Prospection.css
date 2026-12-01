@@ -256,3 +256,67 @@
 .prospection-saisie .prospection-corps {
   flex: 1;
 }
+
+/* Les réponses des prospects (01/12/2026). */
+.pr-reponses {
+  display: grid;
+  gap: var(--e-4);
+}
+
+.pr-reponse {
+  display: grid;
+  gap: var(--e-3);
+  padding: var(--e-4);
+  border: 1px solid var(--evkha-bordure);
+  border-radius: 10px;
+}
+
+.pr-reponse-tete {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--e-2);
+}
+
+.pr-reponse-pastilles,
+.pr-reponse-gestes,
+.pr-reponses-actions,
+.pr-reponse-rattacher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--e-2);
+}
+
+.pr-reponse-resume {
+  margin: 0;
+}
+
+.pr-reponse-texte {
+  margin: 0;
+  padding: var(--e-3);
+  border-left: 3px solid var(--evkha-bordure-forte);
+  background: var(--evkha-coquille);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 24rem;
+  overflow: auto;
+}
+
+.pr-bascule {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+}
+
+.pr-lien {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  cursor: pointer;
+}

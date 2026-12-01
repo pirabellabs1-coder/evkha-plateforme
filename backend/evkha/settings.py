@@ -305,6 +305,14 @@ CELERY_BEAT_SCHEDULE = {
         "task": "prospection.prospection_quotidienne",
         "schedule": 3600.0,
     },
+    # La boîte de la prospection : relève des réponses toutes les cinq
+    # minutes. Gratuit (lecture IMAP) ; ne fait rien tant que la boîte n'est
+    # pas réglée (`EVKHA_PROSPECTION_IMAP_PASSWORD`).
+    "relever-la-boite-de-prospection": {
+        "task": "prospection.relever_la_boite",
+        "schedule": 300.0,
+        "options": {"expires": 290},
+    },
 }
 
 #: L'ENTRETIEN ne fait pas la queue derrière les générations non plus.
@@ -412,6 +420,17 @@ EVKHA_TALLY_URL_BUSINESS_STRATEGY = env("EVKHA_TALLY_URL_BUSINESS_STRATEGY", def
 # retenu par la cliente ; `brevo` reste branchable sans redeploiement, ce qui
 # evite d'avoir a rouvrir le code un soir de panne de fournisseur.
 EVKHA_EMAIL_PROVIDER = env("EVKHA_EMAIL_PROVIDER", default="resend")
+
+# La boîte de la PROSPECTION (demande du 01/12/2026) : une adresse à part,
+# d'où partent les e-mails de prospection et où arrivent les réponses, que
+# `prospection.boite` relève par IMAP. Vide : la prospection part de
+# EVKHA_SENDER_EMAIL comme avant, et rien n'est relevé. Le mot de passe vit
+# dans Coolify, jamais dans le dépôt.
+EVKHA_PROSPECTION_EMAIL = env("EVKHA_PROSPECTION_EMAIL", default="")
+EVKHA_PROSPECTION_IMAP_HOST = env("EVKHA_PROSPECTION_IMAP_HOST", default="imap.ionos.fr")
+EVKHA_PROSPECTION_IMAP_PORT = env.int("EVKHA_PROSPECTION_IMAP_PORT", default=993)
+EVKHA_PROSPECTION_IMAP_USER = env("EVKHA_PROSPECTION_IMAP_USER", default="")
+EVKHA_PROSPECTION_IMAP_PASSWORD = env("EVKHA_PROSPECTION_IMAP_PASSWORD", default="")
 
 # L'expediteur ne depend PAS du fournisseur : c'est l'adresse d'EVKHA, et elle
 # doit rester la meme si l'on bascule de l'un a l'autre. Les reglages `BREVO_*`

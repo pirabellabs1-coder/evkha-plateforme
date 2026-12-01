@@ -320,6 +320,24 @@ urlpatterns = [
     # ── Prospection (espace admin) ──────────────────────────────────────────
     path("prospection/apercu/", prospection.apercu, name="prospection-apercu"),
     path("prospection/metriques/", prospection.metriques, name="prospection-metriques"),
+    # La boîte de la prospection : réponses des prospects (01/12/2026).
+    path("prospection/reponses/", prospection.reponses, name="prospection-reponses"),
+    path(
+        "prospection/boite/relever/",
+        prospection.boite_relever, name="prospection-boite-relever",
+    ),
+    path(
+        "prospection/reponses/<str:reponse_id>/proposer/",
+        prospection.reponse_proposer, name="prospection-reponse-proposer",
+    ),
+    path(
+        "prospection/reponses/<str:reponse_id>/traiter/",
+        prospection.reponse_traiter, name="prospection-reponse-traiter",
+    ),
+    path(
+        "prospection/reponses/<str:reponse_id>/rattacher/",
+        prospection.reponse_rattacher, name="prospection-reponse-rattacher",
+    ),
     path("prospection/assistant/", prospection.assistant, name="prospection-assistant"),
     path(
         "prospection/automatisation/",

@@ -153,6 +153,8 @@ export interface Message {
   error_message: string;
   /** L'adresse où le message est réellement parti ("" tant qu'il n'est pas envoyé). */
   destinataire: string;
+  /** La réponse du prospect à laquelle ce message répond (hors séquence). */
+  en_reponse_a: string | null;
   envoyable: boolean;
   cree_le: string;
 }
@@ -168,6 +170,50 @@ export interface Apercu {
   /** Envois refusés par le fournisseur, qui attendent une décision. */
   en_echec: number;
   envoyes: number;
+  /** Réponses relevées dans la boîte qui attendent un geste humain. */
+  reponses_a_traiter: number;
+}
+
+export type CategorieReponse =
+  | "interesse" | "question" | "plus_tard" | "pas_interesse" | "desinscription" | "autre";
+
+/** Un courriel reçu dans la boîte de la prospection (`dashboard.prospection._reponse_dict`). */
+export interface ReponseProspect {
+  id: string;
+  expediteur: string;
+  nom_expediteur: string;
+  objet: string;
+  /** Le texte écrit par la personne, sans la citation de notre message. */
+  texte: string;
+  recue_le: string;
+  /** Absence, accusé de réception, rejet du serveur : n'arrête rien. */
+  automatique: boolean;
+  /** SPF/DKIM/DMARC selon le serveur de réception ; `false` = usurpation probable. */
+  authentifiee: boolean | null;
+  prospect_id: string | null;
+  prospect_nom: string | null;
+  prospect_statut: StatutProspect | null;
+  message_objet: string | null;
+  categorie: CategorieReponse | "";
+  categorie_libelle: string;
+  resume: string;
+  analysee_le: string | null;
+  traitee_le: string | null;
+  /** Les réponses proposées (non annulées) : elles passent par « À valider ». */
+  suites: { id: string; objet: string; statut: StatutMessage }[];
+}
+
+export interface EtatBoite {
+  configuree: boolean;
+  adresse: string;
+  dernier_releve: {
+    le?: string;
+    lus?: number;
+    nouvelles?: number;
+    rattachees?: number;
+    en_erreur?: number;
+    erreur?: string;
+  };
 }
 
 export interface Metriques {
@@ -354,6 +400,21 @@ export const apiProspection = {
   conversations: (campagneId?: string) =>
     get<ResumeConversation[]>("/conversations/", campagneId ? { campagne: campagneId } : undefined),
   conversation: (id: string) => get<ConversationDetail>(`/conversations/${id}/`),
+
+  /** `toutes` : aussi les réponses traitées et automatiques. */
+  reponses: (toutes = false) =>
+    get<{ reponses: ReponseProspect[]; a_traiter: number; boite: EtatBoite }>(
+      "/reponses/",
+      toutes ? { toutes: "1" } : undefined,
+    ),
+  releverLaBoite: () => envoyer<{ lance: boolean; boite: EtatBoite }>("POST", "/boite/relever/", {}),
+  /** L'agent lit la réponse et propose une suite en brouillon (appel facturé). */
+  proposerLaSuite: (id: string) =>
+    envoyer<ReponseProspect>("POST", `/reponses/${id}/proposer/`, { confirmer: true }),
+  traiterLaReponse: (id: string, traitee = true) =>
+    envoyer<ReponseProspect>("POST", `/reponses/${id}/traiter/`, { traitee }),
+  rattacherLaReponse: (id: string, prospectId: string) =>
+    envoyer<ReponseProspect>("POST", `/reponses/${id}/rattacher/`, { prospect_id: prospectId }),
 
   automatisation: () => get<Automatisation>("/automatisation/"),
   reglerAutomatisation: (r: ReglageAutomatisation) =>

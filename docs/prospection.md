@@ -76,3 +76,27 @@ suivi d'ouverture par Brevo (natif), pas de pixel maison.
 - Suivi d'ouverture : **natif Brevo** (webhooks), pas de pixel maison.
 - Modèle des agents : **Sonnet** (la prospection n'a pas la densité d'un
   livrable, et chaque passage est facturé).
+
+## La boîte de la prospection (01/12/2026)
+
+Une adresse dédiée, chez IONOS comme le reste d'evkha.fr, d'où partent les
+e-mails de prospection et où arrivent les réponses.
+
+- **Branchement** (Coolify, application `evkha-plateforme`) :
+  `EVKHA_PROSPECTION_EMAIL` (l'adresse), `EVKHA_PROSPECTION_IMAP_PASSWORD`
+  (son mot de passe). Facultatifs : `EVKHA_PROSPECTION_IMAP_HOST`
+  (`imap.ionos.fr`), `_PORT` (993), `_USER` (l'adresse). L'adresse doit être
+  d'evkha.fr (domaine vérifié chez Resend), sinon les envois échouent.
+- **Relevé** (`prospection/boite.py`, tâche `prospection.relever_la_boite`,
+  toutes les 5 minutes, gratuit) : boîte de réception et dossier Spam, en
+  lecture seule, certificat vérifié. Chaque réponse est rattachée au
+  prospect par l'adresse qui écrit et ARRÊTE les relances de toutes ses
+  fiches — sauf réponse automatique, ou expéditeur déclaré usurpé par le
+  serveur de réception.
+- **Suite** (`agents.proposer_la_suite`, payant, sur clic confirmé) :
+  l'agent classe la réponse, la résume et propose une réponse en brouillon
+  (texte seul : ni lien, ni image, ni style), qui passe par « À valider »
+  comme tout message. Elle part depuis la boîte, dans le fil de la
+  conversation, hors de la séquence de relances.
+- **Pas encore** : rattacher une réponse d'un collègue sans geste humain (il
+  faudrait un Message-ID à nous sur chaque envoi, que Resend ne garantit pas).

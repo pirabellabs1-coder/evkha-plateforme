@@ -16,20 +16,24 @@ from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
+from django.db import transaction
 from django.http import HttpRequest, JsonResponse
+from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods
-from prospection import services
+from prospection import boite, services
 from prospection.agents import _MAX_PROSPECTS_PAR_RECHERCHE
 from prospection.file import Place, place, places
 from prospection.models import (
     Campagne,
+    CategorieReponse,
     Conversation,
     Evenement,
     Message,
     MessageConversation,
     Prospect,
     ReglageAutomatisation,
+    Reponse,
     Sequence,
     StatutMessage,
     StatutProspect,
@@ -183,6 +187,7 @@ def _message_dict(m: Message, sa_place: Place | None = None) -> dict[str, Any]:
         "envoye_le": m.envoye_le and m.envoye_le.isoformat(),
         "provider_message_id": m.provider_message_id, "error_message": m.error_message,
         "destinataire": m.destinataire,
+        "en_reponse_a": str(m.en_reponse_a_id) if m.en_reponse_a_id else None,
         "envoyable": m.envoyable, "cree_le": m.created_at.isoformat(),
     }
 
@@ -222,6 +227,8 @@ def apercu(request: HttpRequest) -> JsonResponse:
         # attendaient sans fin une étape qui ne partirait pas.
         "en_echec": Message.objects.filter(statut=StatutMessage.ECHOUE).count(),
         "envoyes": Message.objects.filter(statut=StatutMessage.ENVOYE).count(),
+        # Les réponses relevées dans la boîte qui attendent un geste humain.
+        "reponses_a_traiter": Reponse.objects.filter(traitee_le__isnull=True).count(),
     })
 
 
@@ -250,6 +257,9 @@ def metriques(request: HttpRequest) -> JsonResponse:
     else:
         prospects = Prospect.objects.all()
 
+    # Les messages de prospection seulement : une réponse à un prospect qui a
+    # écrit n'est pas un envoi dont on mesure le taux de réponse.
+    msgs = msgs.filter(en_reponse_a__isnull=True)
     envoyes = msgs.filter(statut=StatutMessage.ENVOYE).count()
 
     def _uniques(type_evt: str) -> int:
@@ -1022,3 +1032,147 @@ def prospect_rediger(request: HttpRequest, prospect_id: str) -> JsonResponse:
     if err is not None:
         return err
     return _json({"crees": len(crees), "messages": [_message_dict(m) for m in crees]})
+
+
+# ── La boîte : réponses des prospects (01/12/2026) ─────────────────────────
+
+
+def _reponse_dict(r: Reponse) -> dict[str, Any]:
+    suites = [
+        {"id": str(m.id), "objet": m.objet, "statut": m.statut}
+        for m in r.suites.all()
+        if m.statut != StatutMessage.ANNULE
+    ]
+    return {
+        "id": str(r.id),
+        "expediteur": r.expediteur,
+        "nom_expediteur": r.nom_expediteur,
+        "objet": r.objet,
+        "texte": r.texte,
+        "recue_le": r.recue_le.isoformat(),
+        "automatique": r.automatique,
+        "authentifiee": r.authentifiee,
+        "prospect_id": str(r.prospect_id) if r.prospect_id else None,
+        "prospect_nom": r.prospect.raison_sociale if r.prospect else None,
+        "prospect_statut": r.prospect.statut if r.prospect else None,
+        "message_objet": r.message.objet if r.message else None,
+        "categorie": r.categorie,
+        "categorie_libelle": CategorieReponse(r.categorie).label if r.categorie else "",
+        "resume": r.resume,
+        "analysee_le": r.analysee_le and r.analysee_le.isoformat(),
+        "traitee_le": r.traitee_le and r.traitee_le.isoformat(),
+        "suites": suites,
+    }
+
+
+def _reponse_ou_404(reponse_id: str) -> Reponse | None:
+    try:
+        return Reponse.objects.select_related("prospect", "message").get(id=reponse_id)
+    except (Reponse.DoesNotExist, ValidationError, ValueError):
+        return None
+
+
+#: Une page d'écran : les plus récentes d'abord.
+REPONSES_PAR_PAGE = 100
+
+
+@require_GET
+@csrf_exempt
+def reponses(request: HttpRequest) -> JsonResponse:
+    """`?toutes=1` : aussi les réponses traitées et automatiques. Sinon, celles
+    qui attendent un geste humain."""
+    liste = Reponse.objects.select_related("prospect", "message").prefetch_related("suites")
+    if request.GET.get("toutes") != "1":
+        liste = liste.filter(traitee_le__isnull=True)
+    return _json(
+        {
+            "reponses": [_reponse_dict(r) for r in liste[:REPONSES_PAR_PAGE]],
+            "a_traiter": Reponse.objects.filter(traitee_le__isnull=True).count(),
+            "boite": boite.etat(),
+        }
+    )
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def boite_relever(request: HttpRequest) -> JsonResponse:
+    """Relève la boîte tout de suite, sans attendre le passage des cinq
+    minutes. Dans la file des tâches, pas dans la requête : un serveur IMAP
+    lent occuperait sinon un des deux ouvriers web."""
+    from prospection.tasks import relever_la_boite  # noqa: PLC0415
+
+    if not boite.configuree():
+        return _erreur(
+            "La boîte de la prospection n'est pas encore réglée (adresse et mot de "
+            "passe dans Coolify).",
+            status=409,
+        )
+    relever_la_boite.delay()
+    return _json({"lance": True, "boite": boite.etat()}, status=202)
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def reponse_proposer(request: HttpRequest, reponse_id: str) -> JsonResponse:
+    """L'agent lit la réponse et propose une suite, en BROUILLON (appel payant)."""
+    from prospection.agents import (  # noqa: PLC0415
+        motif_de_ne_pas_proposer,
+        proposer_la_suite,
+    )
+
+    r = _reponse_ou_404(reponse_id)
+    if r is None:
+        return _erreur("Réponse introuvable.", status=404)
+    # Jugé AVANT la confirmation et l'appel payant : rien à payer pour rien.
+    refus = motif_de_ne_pas_proposer(r)
+    if refus is not None:
+        return _erreur(refus, status=409)
+    if not _confirme(request):
+        return _confirmation_requise("proposer la suite")
+    _, err = _executer_agent("proposer la suite", lambda: proposer_la_suite(r))
+    if err:
+        return err
+    r.refresh_from_db()
+    return _json(_reponse_dict(r))
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def reponse_traiter(request: HttpRequest, reponse_id: str) -> JsonResponse:
+    """`{"traitee": true|false}` : la sortir de la liste « à traiter », ou l'y remettre."""
+    r = _reponse_ou_404(reponse_id)
+    if r is None:
+        return _erreur("Réponse introuvable.", status=404)
+    r.traitee_le = timezone.now() if _corps(request).get("traitee", True) is not False else None
+    r.save(update_fields=["traitee_le", "updated_at"])
+    return _json(_reponse_dict(r))
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def reponse_rattacher(request: HttpRequest, reponse_id: str) -> JsonResponse:
+    """`{"prospect_id"}` : rattache à la main une réponse venue d'une autre
+    adresse que celle de la fiche (un collègue, une adresse personnelle).
+    Comme un rattachement automatique, il arrête la séquence du prospect."""
+    from prospection.boite import arreter_la_sequence  # noqa: PLC0415
+
+    r = _reponse_ou_404(reponse_id)
+    if r is None:
+        return _erreur("Réponse introuvable.", status=404)
+    try:
+        p = Prospect.objects.get(id=str(_corps(request).get("prospect_id", "")))
+    except (Prospect.DoesNotExist, ValidationError, ValueError):
+        return _erreur("Prospect introuvable.", status=404)
+    with transaction.atomic():
+        # Les réponses préparées pour l'ANCIENNE fiche partiraient à son adresse.
+        for suite in r.suites.exclude(statut__in=(StatutMessage.ENVOYE, StatutMessage.ANNULE)):
+            services.annuler_message(suite)
+        r.prospect = p
+        r.message = (
+            p.messages.filter(statut=StatutMessage.ENVOYE).order_by("-envoye_le").first()
+        )
+        r.save(update_fields=["prospect", "message", "updated_at"])
+        if not r.automatique:
+            arreter_la_sequence(p)
+    r.refresh_from_db()
+    return _json(_reponse_dict(r))

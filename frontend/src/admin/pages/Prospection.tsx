@@ -26,10 +26,12 @@ import {
 import { Bandeau, Carte, Chiffre, Pastille, Squelette, Vide } from "../../espace/composants/Interface";
 import { Icone } from "../icones";
 import * as f from "../../espace/format";
+import { VueReponses } from "./prospection/Reponses";
 import "./Prospection.css";
 
 type Onglet =
-  | "campagnes" | "prospects" | "assistant" | "valider" | "metriques" | "automatisation";
+  | "campagnes" | "prospects" | "reponses" | "assistant" | "valider" | "metriques"
+  | "automatisation";
 
 export function ProspectionAdmin() {
   const [onglet, setOnglet] = useState<Onglet>("campagnes");
@@ -42,6 +44,7 @@ export function ProspectionAdmin() {
   const onglets: { cle: Onglet; libelle: string; pastille?: number }[] = [
     { cle: "campagnes", libelle: "Campagnes" },
     { cle: "prospects", libelle: "Prospects", pastille: apercu?.prospects },
+    { cle: "reponses", libelle: "Réponses", pastille: apercu?.reponses_a_traiter },
     { cle: "assistant", libelle: "Assistant" },
     // Un envoi en échec attend une décision dans cet onglet : il se compte
     // avec ce qui est à valider, sinon rien ne le signale depuis les autres.
@@ -72,6 +75,7 @@ export function ProspectionAdmin() {
 
       {onglet === "campagnes" && <VueCampagnes />}
       {onglet === "prospects" && <VueProspects />}
+      {onglet === "reponses" && <VueReponses allerValider={() => setOnglet("valider")} />}
       {onglet === "assistant" && <VueAssistant />}
       {onglet === "valider" && <VueValidation />}
       {onglet === "metriques" && <VueMetriques />}

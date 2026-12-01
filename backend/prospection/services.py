@@ -13,7 +13,7 @@ exclusion arrêtent la séquence au même endroit (règle 5).
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.conf import settings
 from django.db import transaction
@@ -61,6 +61,31 @@ def _corps_pour_envoi(message: Message) -> str:
     from .gabarit_email import enrober  # noqa: PLC0415
 
     return enrober(message.objet, message.corps, lien_de_desinscription(message.prospect))
+
+
+def _adresses_de_la_boite(message: Message) -> dict[str, Any]:
+    """Expéditeur, adresse de réponse et fil, quand la boîte de la prospection
+    est réglée (`EVKHA_PROSPECTION_EMAIL`).
+
+    Les réponses des prospects y arrivent, où `prospection.boite` les relève.
+    Un message qui répond à une réponse porte `In-Reply-To` et `References` :
+    la messagerie du prospect le range dans la même conversation. Sans boîte
+    réglée, rien ne change : ces arguments ne sont pas passés du tout.
+    """
+    adresse = normaliser_adresse(getattr(settings, "EVKHA_PROSPECTION_EMAIL", ""))
+    arguments: dict[str, Any] = {}
+    if adresse:
+        arguments["expediteur"] = adresse
+        arguments["repondre_a"] = adresse
+    from .boite import id_recopiable  # noqa: PLC0415 — `boite` importe `services`
+
+    reponse = message.en_reponse_a
+    if reponse is not None and id_recopiable(reponse.id_courriel):
+        arguments["headers"] = {
+            "In-Reply-To": reponse.id_courriel,
+            "References": reponse.id_courriel,
+        }
+    return arguments
 
 
 class EnvoiRefuseError(RuntimeError):
@@ -130,14 +155,19 @@ def _fiches_a_ces_adresses(cles: set[str]) -> list[Prospect]:
     return list(Prospect.objects.filter(pk__in=ids))
 
 
-def _annuler_la_file(prospects: Iterable[Prospect]) -> int:
-    """Annule tout message PAS ENCORE PARTI de ces fiches. Rend leur nombre."""
+def _annuler_la_file(prospects: Iterable[Prospect], *, sauf_les_reponses: bool = False) -> int:
+    """Annule tout message PAS ENCORE PARTI de ces fiches. Rend leur nombre.
+
+    `sauf_les_reponses` : « A répondu » arrête les RELANCES, pas les réponses
+    qu'on lui prépare (`Message.en_reponse_a`) — reclasser un prospect qui a
+    répondu ne doit pas effacer la réponse en cours de relecture."""
     ids = [p.pk for p in prospects]
     if not ids:
         return 0
-    return Message.objects.filter(prospect_id__in=ids).exclude(
-        statut__in=_ETATS_FINIS
-    ).update(statut=StatutMessage.ANNULE, updated_at=timezone.now())
+    file = Message.objects.filter(prospect_id__in=ids).exclude(statut__in=_ETATS_FINIS)
+    if sauf_les_reponses:
+        file = file.filter(en_reponse_a__isnull=True)
+    return file.update(statut=StatutMessage.ANNULE, updated_at=timezone.now())
 
 
 def _adresses_ecrites(prospect: Prospect) -> set[str]:
@@ -156,8 +186,15 @@ def _adresses_ecrites(prospect: Prospect) -> set[str]:
     return adresses - {""}
 
 
-def _motif_d_arret(prospect: Prospect, interdites: Mapping[str, str]) -> str | None:
-    """Ce qui ARRÊTE la séquence de ce prospect, ou None. Ne juge pas l'adresse vide."""
+def _motif_d_arret(
+    prospect: Prospect, interdites: Mapping[str, str], *, pour_une_reponse: bool = False
+) -> str | None:
+    """Ce qui ARRÊTE la séquence de ce prospect, ou None. Ne juge pas l'adresse vide.
+
+    `pour_une_reponse` : on juge un message qui RÉPOND au prospect
+    (`Message.en_reponse_a`). « A répondu » arrête les relances, pas la
+    conversation qu'il a lui-même ouverte ; tout le reste (désinscription,
+    plainte, rebond, conversion, exclusion) l'arrête aussi."""
     motif = interdites.get(normaliser_adresse(prospect.email))
     if prospect.consentement_retire or prospect.statut == StatutProspect.DESINSCRIT:
         return "le prospect s'est désinscrit : plus aucun message ne lui est envoyé"
@@ -176,7 +213,7 @@ def _motif_d_arret(prospect: Prospect, interdites: Mapping[str, str]) -> str | N
             f"l'adresse {prospect.email} a été rejetée définitivement (rebond) : "
             "corrigez l'adresse de la fiche avant tout envoi"
         )
-    if prospect.statut == StatutProspect.A_REPONDU:
+    if prospect.statut == StatutProspect.A_REPONDU and not pour_une_reponse:
         return "le prospect a répondu : sa séquence de relances est arrêtée"
     if prospect.statut == StatutProspect.CONVERTI:
         return "le prospect est converti : la prospection est terminée pour lui"
@@ -189,7 +226,10 @@ _SANS_ADRESSE = "le prospect n'a pas d'adresse e-mail"
 
 
 def motif_de_non_contact(
-    prospect: Prospect, *, interdites: Mapping[str, str] | None = None
+    prospect: Prospect,
+    *,
+    interdites: Mapping[str, str] | None = None,
+    pour_une_reponse: bool = False,
 ) -> str | None:
     """Pourquoi on ne peut PAS écrire à ce prospect, ou None si on le peut.
 
@@ -202,7 +242,7 @@ def motif_de_non_contact(
     """
     if interdites is None:
         interdites = interdictions([prospect.email])
-    arret = _motif_d_arret(prospect, interdites)
+    arret = _motif_d_arret(prospect, interdites, pour_une_reponse=pour_une_reponse)
     if arret is not None:
         return arret
     if not normaliser_adresse(prospect.email):
@@ -295,13 +335,14 @@ def remettre_en_brouillon(message: Message) -> Message:
 def _raison_de_refus(message: Message) -> str | None:
     """Pourquoi ce message ne peut PAS partir, ou None s'il le peut."""
     prospect = message.prospect
+    repond = message.en_reponse_a_id is not None
     # Ce qui arrête la séquence d'abord — désinscription, plainte, rebond
     # définitif, réponse reçue, conversion, exclusion : chacun annule aussi les
     # messages en file, et le message relu avant envoi dirait sinon « annulé »
     # sans dire pourquoi. L'adresse est jugée sur la TABLE, pas sur la seule
     # fiche (audit du 19/11/2026) : l'opposition suit l'adresse.
     interdites = interdictions([prospect.email])
-    arret = _motif_d_arret(prospect, interdites)
+    arret = _motif_d_arret(prospect, interdites, pour_une_reponse=repond)
     if arret is not None:
         return arret
     if message.statut not in ETATS_ENVOYABLES:
@@ -311,6 +352,10 @@ def _raison_de_refus(message: Message) -> str | None:
         )
     if not normaliser_adresse(prospect.email):
         return _SANS_ADRESSE
+    if repond:
+        # Une réponse n'a pas de place dans la séquence : elle part quand un
+        # humain l'a validée.
+        return None
     # Une relance ne part qu'après ce qui la précède (04/11/2026) : sinon le
     # prospect pouvait recevoir « je reviens vers vous » avant le premier mail.
     from .file import place  # noqa: PLC0415 — `file` importe les modèles
@@ -349,6 +394,11 @@ def envoyer_message(
 
     erreur_fournisseur: Exception | None = None
     with transaction.atomic():
+        # Le PROSPECT d'abord, puis le message : le même ordre que
+        # `classer_prospect` (fiche, puis sa file). Dans l'ordre inverse, un
+        # envoi et le relevé de la boîte qui classe ce prospect « A répondu »
+        # s'attendaient l'un l'autre (relecture du 01/12/2026).
+        Prospect.objects.select_for_update(of=("self",)).filter(pk=message.prospect_id).first()
         # `of=("self",)` : le verrou porte sur la SEULE ligne du message.
         # Audit du 19/11/2026 — `Message.sequence` est nullable, donc joint en
         # LEFT OUTER JOIN par `select_related`, et PostgreSQL refuse `FOR
@@ -358,7 +408,7 @@ def envoyer_message(
         # « Tout envoyer » — aucun envoi ne pouvait aboutir.
         frais = (
             Message.objects.select_for_update(of=("self",))
-            .select_related("prospect", "sequence")
+            .select_related("prospect", "sequence", "en_reponse_a")
             .get(pk=message.pk)
         )
         refus = _raison_de_refus(frais)
@@ -372,6 +422,7 @@ def envoyer_message(
                 subject=frais.objet,
                 html_body=_corps_pour_envoi(frais),
                 attachments=(),
+                **_adresses_de_la_boite(frais),
             )
         except Exception as erreur:  # noqa: BLE001 — un échec d'envoi se trace, ne se masque pas
             # Écrit DANS la transaction, levé APRÈS : lever ici annulerait la
@@ -587,7 +638,9 @@ def classer_prospect(prospect: Prospect, statut: str) -> Prospect:
         prospect.statut = statut
         prospect.save(update_fields=["statut", "updated_at"])
         if statut in _STATUTS_QUI_ARRETENT:
-            _annuler_la_file([prospect])
+            _annuler_la_file(
+                [prospect], sauf_les_reponses=statut == StatutProspect.A_REPONDU
+            )
         if statut == StatutProspect.A_REPONDU:
             _tracer_la_reponse(prospect)
     return prospect

@@ -1,4 +1,5 @@
-"""Les trois agents de la prospection : recherche, qualification, rédaction.
+"""Les agents de la prospection : recherche, qualification, rédaction, et
+lecture des réponses (`proposer_la_suite`, 01/12/2026).
 
 Ils PRÉPARENT, ils n'envoient rien. Chacun ne produit que des données :
 `rechercher_des_prospects` crée des `Prospect` (état NOUVEAU), `qualifier_un_prospect`
@@ -43,12 +44,15 @@ from urllib.parse import urlparse
 
 from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 
 from . import brief, services
 from .models import (
     Campagne,
+    CategorieReponse,
     Message,
     Prospect,
+    Reponse,
     Sequence,
     StatutMessage,
     StatutProspect,
@@ -909,3 +913,167 @@ def _creer_les_messages(
             )
             crees.append(message)
     return crees
+
+
+# ── Agent 4 : lire une réponse et proposer la suite ─────────────────────────
+
+_SCHEMA_SUITE: dict[str, object] = {
+    "type": "object",
+    "properties": {
+        "categorie": {"type": "string", "enum": list(CategorieReponse.values)},
+        "resume": {"type": "string"},
+        "proposition": {
+            "type": ["object", "null"],
+            "properties": {
+                "objet": {"type": "string"},
+                "corps": {"type": "string"},
+            },
+            "required": ["objet", "corps"],
+        },
+    },
+    "required": ["categorie", "resume", "proposition"],
+}
+
+#: Ce qu'on ne relance pas : une proposition de réponse n'est rédigée que si
+#: la personne attend quelque chose de nous.
+_SANS_SUITE = frozenset(
+    {CategorieReponse.PAS_INTERESSE, CategorieReponse.DESINSCRIPTION}
+)
+
+
+def _system_de_suite() -> str:
+    return (
+        f"{brief.brief_redaction()}\n\n"
+        "Un prospect a RÉPONDU à un e-mail de prospection d'EVKHA. Tu lis sa "
+        "réponse et tu rends : sa catégorie ; un résumé d'une ou deux phrases "
+        "pour Evangeline ; et, si la personne attend quelque chose de nous "
+        "(intérêt, question, « pas maintenant »), une proposition de réponse "
+        "au nom d'Evangeline — courte, en vouvoiement, en HTML simple (<p>, "
+        "<strong>), qui répond EXACTEMENT à ce qu'elle a écrit et propose une "
+        "suite concrète (un échange de 10 minutes, un document, une date de "
+        "rappel). N'invente aucun chiffre ni aucun prix, ne promets rien que le "
+        "brief ne dit pas, et n'écris pas de lien de désinscription. Si la "
+        "personne ne veut plus être contactée ou n'est pas intéressée, "
+        "`proposition` vaut null : on ne lui écrit plus."
+    )
+
+
+def _prompt_de_suite(reponse: Reponse) -> str:
+    prospect = reponse.prospect
+    envoye = reponse.message
+    lignes = []
+    if prospect is not None:
+        lignes.append(
+            f"Prospect : {prospect.nom_contact or 'contact non nommé'}, "
+            f"{prospect.raison_sociale} ({prospect.secteur or 'secteur non précisé'})."
+        )
+    if envoye is not None:
+        lignes.append(f"Notre e-mail (objet « {envoye.objet} ») :\n{envoye.corps[:4000]}")
+    lignes.append(f"Sa réponse (objet « {reponse.objet} ») :\n{reponse.texte[:8000]}")
+    return "\n\n".join(lignes)
+
+
+def proposer_la_suite(
+    reponse: Reponse, *, client: StructuredClaudeClient | None = None
+) -> Message | None:
+    """Lit une réponse, la classe, la résume, et propose une réponse EN BROUILLON.
+
+    Rend le brouillon créé, ou None quand il n'y a pas lieu d'écrire (pas
+    intéressé, désinscription, réponse non rattachée, prospect injoignable).
+    Une demande de ne plus être contacté DÉSINSCRIT le prospect : c'est son
+    droit, et un humain qui tarderait à la lire laisserait partir la suite.
+
+    Rien n'est modifié si le modèle ne rend rien d'exploitable. Une nouvelle
+    proposition annule la précédente encore en brouillon.
+    """
+    refus = motif_de_ne_pas_proposer(reponse)
+    if refus is not None:
+        raise RedactionRefuseeError(refus)
+    client = _client_structure(client)
+    resultat = client.complete_structured(
+        system=_system_de_suite(),
+        prompt=_prompt_de_suite(reponse),
+        outil_nom="proposer_la_suite",
+        outil_description="Classe la réponse, la résume, et propose une réponse ou rien.",
+        schema=_SCHEMA_SUITE,
+        model=_MODELE_AGENTS,
+    )
+    action = "lecture de la réponse"
+    categorie = str(_valeur_exigee(resultat, "categorie", action))
+    if categorie not in CategorieReponse.values:
+        categorie = CategorieReponse.AUTRE
+    resume = str(resultat.payload.get("resume") or "").strip()[:2000]
+    proposition = resultat.payload.get("proposition")
+
+    prospect = reponse.prospect
+    assert prospect is not None  # garanti par `motif_de_ne_pas_proposer`
+    with transaction.atomic():
+        reponse.categorie = categorie
+        reponse.resume = resume
+        reponse.analysee_le = timezone.now()
+        reponse.save(update_fields=["categorie", "resume", "analysee_le", "updated_at"])
+        # Une nouvelle proposition REMPLACE la précédente, même validée : sinon
+        # « Tout envoyer » ferait partir les deux.
+        for ancien in reponse.suites.exclude(
+            statut__in=(StatutMessage.ENVOYE, StatutMessage.ANNULE)
+        ):
+            services.annuler_message(ancien)
+        if categorie == CategorieReponse.DESINSCRIPTION:
+            # L'opposition est définitive : on ne la pose d'office que si la
+            # demande vient de l'adresse même du prospect, et qu'elle n'est pas
+            # déclarée usurpée. Sinon (un collègue, une réponse rattachée à la
+            # main), la catégorie le dit et la gérante décide.
+            if (
+                reponse.authentifiee is not False
+                and reponse.expediteur in services._adresses_ecrites(prospect)
+            ):
+                services.desinscrire(prospect)
+            return None
+        if categorie in _SANS_SUITE or not isinstance(proposition, dict):
+            return None
+        corps = _corps_de_reponse(str(proposition.get("corps", "")))
+        if not corps:
+            return None
+        objet = _objet_de_reponse(reponse.objet)
+        return Message.objects.create(
+            prospect=prospect,
+            campagne=prospect.campagne,
+            objet=objet,
+            corps=corps,
+            statut=StatutMessage.BROUILLON,
+            en_reponse_a=reponse,
+        )
+
+
+def motif_de_ne_pas_proposer(reponse: Reponse) -> str | None:
+    """Pourquoi l'agent ne lira PAS cette réponse, avant tout appel payant."""
+    if reponse.automatique:
+        return "Réponse automatique (absence, accusé de réception) : rien à proposer."
+    if reponse.prospect is None:
+        return "Réponse non rattachée : rattachez-la d'abord à un prospect."
+    motif = services.motif_de_non_contact(reponse.prospect, pour_une_reponse=True)
+    if motif is not None:
+        return f"Rien à proposer : {motif}."
+    return None
+
+
+#: Le corps d'une réponse proposée se lit EN ENTIER à la relecture : pas de
+#: lien (son adresse ne se voit pas), pas d'image (chargée chez le
+#: destinataire), pas de style (un texte caché). Le texte d'un courriel reçu
+#: entre dans la consigne du modèle : ce qu'il en tire ne doit rien pouvoir
+#: cacher à la personne qui valide.
+_BALISES_DE_REPONSE = {"p", "br", "strong", "em", "ul", "ol", "li"}
+
+
+def _corps_de_reponse(brut: str) -> str:
+    import nh3  # noqa: PLC0415
+
+    return nh3.clean(brut, tags=_BALISES_DE_REPONSE, attributes={}).strip()
+
+
+def _objet_de_reponse(objet_recu: str) -> str:
+    """« Re: » + l'objet reçu : la messagerie du prospect garde le fil."""
+    objet = objet_recu.strip()
+    if re.match(r"^(?:re|tr|fwd?)\s*:", objet, re.IGNORECASE):
+        return objet[:300]
+    return f"Re: {objet}"[:300] if objet else "Re: notre échange"

@@ -176,3 +176,12 @@ def executer_si_du(
 def prospection_quotidienne() -> dict[str, Any]:
     """Tâche beat horaire : délègue au service, qui décide s'il y a lieu d'agir."""
     return executer_si_du()
+
+
+@shared_task(name="prospection.relever_la_boite")  # type: ignore[untyped-decorator]
+def relever_la_boite() -> dict[str, object]:
+    """Toutes les cinq minutes : relève les réponses des prospects
+    (`prospection.boite`). Gratuit ; sans effet tant que la boîte n'est pas réglée."""
+    from . import boite  # noqa: PLC0415
+
+    return boite.relever()

@@ -64,6 +64,8 @@ class ResendApiClient:
         attachments: tuple[EmailAttachment, ...],
         headers: Mapping[str, str] | None = None,
         copie_cachee: bool = True,
+        expediteur: str | None = None,
+        repondre_a: str | None = None,
     ) -> EmailSendResult:
         import urllib.request  # import paresseux : jamais utilisé en dev/CI (doublure)
 
@@ -75,7 +77,9 @@ class ResendApiClient:
             )
             raise RuntimeError(msg)
 
-        expediteur = str(getattr(settings, "EVKHA_SENDER_EMAIL", "") or "")
+        # `expediteur` : une adresse d'evkha.fr propre à un usage (la boîte de
+        # la prospection) ; sinon l'adresse commune.
+        expediteur = expediteur or str(getattr(settings, "EVKHA_SENDER_EMAIL", "") or "")
         nom = str(getattr(settings, "EVKHA_SENDER_NAME", "") or "")
         payload: dict[str, Any] = {
             # Resend attend « Nom <adresse> » sur un seul champ, là où Brevo
@@ -102,6 +106,8 @@ class ResendApiClient:
             payload["bcc"] = [copie]
         if headers:
             payload["headers"] = dict(headers)
+        if repondre_a:
+            payload["reply_to"] = [repondre_a]
         if attachments:
             payload["attachments"] = [
                 {"path": piece.url, "filename": piece.filename}

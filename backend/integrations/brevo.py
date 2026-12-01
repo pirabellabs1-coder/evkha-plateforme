@@ -51,6 +51,8 @@ class TransactionalEmailClient(Protocol):
         attachments: tuple[EmailAttachment, ...],
         headers: Mapping[str, str] | None = None,
         copie_cachee: bool = True,
+        expediteur: str | None = None,
+        repondre_a: str | None = None,
     ) -> EmailSendResult: ...
 
 
@@ -70,6 +72,8 @@ class StubBrevoClient:
         attachments: tuple[EmailAttachment, ...],
         headers: Mapping[str, str] | None = None,
         copie_cachee: bool = True,
+        expediteur: str | None = None,
+        repondre_a: str | None = None,
     ) -> EmailSendResult:
         digest = hashlib.sha256(
             f"{recipient_email}:{subject}:{html_body}:{len(attachments)}".encode()
@@ -99,6 +103,8 @@ class BrevoApiClient:
         attachments: tuple[EmailAttachment, ...],
         headers: Mapping[str, str] | None = None,
         copie_cachee: bool = True,
+        expediteur: str | None = None,
+        repondre_a: str | None = None,
     ) -> EmailSendResult:
         import urllib.request  # import paresseux : jamais utilise en dev/CI (stub)
 
@@ -110,7 +116,9 @@ class BrevoApiClient:
         payload: dict[str, Any] = {
             "sender": {
                 "name": str(getattr(settings, "EVKHA_SENDER_NAME", "Evkha")),
-                "email": str(getattr(settings, "EVKHA_SENDER_EMAIL", "")),
+                # `expediteur` : une adresse d'evkha.fr propre à un usage (la
+                # boîte de la prospection) ; sinon l'adresse commune.
+                "email": expediteur or str(getattr(settings, "EVKHA_SENDER_EMAIL", "")),
             },
             "to": [{"email": recipient_email}],
             "subject": subject,
@@ -124,6 +132,8 @@ class BrevoApiClient:
             payload["bcc"] = [{"email": copie}]
         if headers:
             payload["headers"] = dict(headers)
+        if repondre_a:
+            payload["replyTo"] = {"email": repondre_a}
 
         if attachments:
             payload["attachment"] = [
