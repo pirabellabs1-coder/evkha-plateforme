@@ -61,6 +61,9 @@ urlpatterns = [
         lettre_publique.desinscription,
         name="lettre-desinscription",
     ),
+    # Mesure des ouvertures et des clics de la lettre (`lettre/suivi.py`).
+    path("l/o/<str:jeton>/", lettre_publique.ouverture, name="lettre-ouverture"),
+    path("l/c/<str:jeton>/", lettre_publique.clic, name="lettre-clic"),
     # Dashboard API — consomme par le frontend TanStack (phase 6).
     # A securiser avec Better Auth token en production.
     path("api/dashboard/", include("dashboard.urls", namespace="dashboard")),

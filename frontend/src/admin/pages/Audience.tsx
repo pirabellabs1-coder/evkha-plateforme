@@ -10,6 +10,9 @@
  * - EFFACER une personne qui le demande (RGPD) : l'adresse et ses demandes
  *   disparaissent, sans retour.
  *
+ * - RANGER par tags (01/12/2026) : les créer, les poser contact par contact
+ *   ou sur une liste collée, filtrer la liste par tag.
+ *
  * Rien ne s'envoie d'ici. Ces lignes portent des adresses personnelles :
  * aucune n'est gardée par le navigateur (`no-store` côté serveur).
  */
@@ -27,6 +30,8 @@ import {
   Squelette,
   Vide,
 } from "../../espace/composants/Interface";
+import { GestionDesTags, TagsDuContact } from "./audience/Tags";
+import { CLE_TAGS } from "./lettre/outils";
 import "./Audience.css";
 
 /** Remet un fichier reçu au navigateur, qui l'enregistre. */
@@ -49,10 +54,12 @@ function message(cause: unknown, repli: string): string {
 export function AudienceAdmin() {
   const cache = useQueryClient();
   const [recherche, setRecherche] = useState("");
+  const [tagFiltre, setTagFiltre] = useState("");
   const [erreur, setErreur] = useState("");
   const [annonce, setAnnonce] = useState("");
 
   const lecture = useQuery({ queryKey: ["admin", "audience"], queryFn: adminApi.audience });
+  const tags = useQuery({ queryKey: CLE_TAGS, queryFn: adminApi.tagsDeLAudience });
 
   const exportation = useMutation({
     networkMode: "always",
@@ -115,7 +122,10 @@ export function AudienceAdmin() {
   const data = lecture.data;
   const filtre = recherche.trim().toLowerCase();
   const contacts = (data?.contacts ?? []).filter(
-    (contact) => filtre === "" || contact.email.includes(filtre),
+    (contact) =>
+      (filtre === "" || contact.email.includes(filtre)) &&
+      (tagFiltre === "" ||
+        (tagFiltre === "-" ? contact.tags.length === 0 : contact.tags.some((t) => t.id === tagFiltre))),
   );
 
   return (
@@ -172,16 +182,37 @@ export function AudienceAdmin() {
           </div>
         }
       >
-        <label className="champ">
-          <span className="champ-libelle">Chercher une adresse</span>
-          <input
-            className="champ-saisie"
-            type="search"
-            value={recherche}
-            onChange={(e) => setRecherche(e.target.value)}
-            autoComplete="off"
-          />
-        </label>
+        <div className="aud-filtres">
+          <label className="champ">
+            <span className="champ-libelle">Chercher une adresse</span>
+            <input
+              className="champ-saisie"
+              type="search"
+              value={recherche}
+              onChange={(e) => setRecherche(e.target.value)}
+              autoComplete="off"
+            />
+          </label>
+          {(tags.data?.tags.length ?? 0) > 0 && (
+            <label className="champ">
+              <span className="champ-libelle">Tag</span>
+              <select className="champ-saisie" value={tagFiltre} onChange={(e) => setTagFiltre(e.target.value)}>
+                <option value="">Tous les contacts</option>
+                <option value="-">Sans tag</option>
+                {tags.data?.tags.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.nom} ({f.nombre(t.contacts)})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        {(filtre !== "" || tagFiltre !== "") && data && (
+          <p className="carte-note" aria-live="polite">
+            {f.nombre(contacts.length)} contact{contacts.length > 1 ? "s" : ""} sur {f.nombre(data.total)}.
+          </p>
+        )}
 
         {lecture.isPending ? (
           <Squelette lignes={4} />
@@ -200,6 +231,7 @@ export function AudienceAdmin() {
               <thead>
                 <tr>
                   <th scope="col">Adresse e-mail</th>
+                  <th scope="col">Tags</th>
                   <th scope="col">Ressources et inscriptions</th>
                   <th scope="col">Newsletter</th>
                   <th scope="col">Dernière demande</th>
@@ -214,12 +246,26 @@ export function AudienceAdmin() {
                     <td>
                       <strong>{contact.email}</strong>
                     </td>
+                    <td>
+                      <TagsDuContact
+                        contact={contact}
+                        surErreur={(texte) => {
+                          setAnnonce("");
+                          setErreur(texte);
+                        }}
+                      />
+                    </td>
                     <td>{contact.demandes.join(", ")}</td>
                     <td>
                       {contact.inscrit_a_la_lettre ? (
                         <>
                           Oui
                           <div className="carte-note">depuis le {f.date(contact.lettre_le)}</div>
+                          {contact.rebond_le && (
+                            <div className="carte-note">
+                              adresse en rebond depuis le {f.date(contact.rebond_le)} : plus rien ne lui part
+                            </div>
+                          )}
                         </>
                       ) : contact.desinscrit_le ? (
                         <>
@@ -262,6 +308,8 @@ export function AudienceAdmin() {
           </div>
         )}
       </Carte>
+
+      <GestionDesTags />
     </>
   );
 }

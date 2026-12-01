@@ -23,10 +23,29 @@ urlpatterns = [
     path("overview/", views.overview, name="overview"),
     # L'audience du site : ressources gratuites et lettre (24/11/2026).
     path("audience/", audience.liste, name="audience"),
+    # Tags des contacts (demande du 01/12/2026).
+    path("audience/tags/", audience.tags, name="audience-tags"),
+    path("audience/tags/<str:tag_id>/", audience.tag, name="audience-tag"),
+    path(
+        "audience/tags/<str:tag_id>/adresses/",
+        audience.tag_adresses,
+        name="audience-tag-adresses",
+    ),
+    path(
+        "audience/<str:contact_id>/tags/",
+        audience.contact_tags,
+        name="audience-contact-tags",
+    ),
     # La lettre d'information (26/11/2026) : rédiger, programmer, automatiser.
     path("lettre/", lettre.resume, name="lettre-resume"),
     path("lettre/lettres/", lettre.lettres, name="lettre-lettres"),
     path("lettre/lettres/<str:lettre_id>/", lettre.lettre, name="lettre-lettre"),
+    path(
+        "lettre/lettres/<str:lettre_id>/statistiques/",
+        lettre.statistiques,
+        name="lettre-statistiques",
+    ),
+    path("lettre/destinataires/", lettre.destinataires, name="lettre-destinataires"),
     path(
         "lettre/lettres/<str:lettre_id>/programmer/",
         lettre.programmer,

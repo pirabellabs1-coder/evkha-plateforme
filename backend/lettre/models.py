@@ -17,7 +17,7 @@ from __future__ import annotations
 from django.db import models
 from django.db.models import Q
 
-from audience.models import Contact
+from audience.models import Contact, Tag
 from core.models import UUIDModel
 
 #: Les images glissées dans les lettres. Préfixe PUBLIC (`evkha.media`) : une
@@ -64,6 +64,9 @@ class Lettre(UUIDModel):
     programmee_pour = models.DateTimeField(null=True, blank=True)
     lancee_le = models.DateTimeField(null=True, blank=True)
     terminee_le = models.DateTimeField(null=True, blank=True)
+    #: Les tags visés. Aucun = tous les inscrits ; sinon, les inscrits qui
+    #: portent AU MOINS UN de ces tags (union, comme une liste Systeme.io).
+    tags = models.ManyToManyField(Tag, blank=True, related_name="lettres")
 
     class Meta:
         ordering = ["-created_at"]
@@ -147,7 +150,8 @@ class Envoi(UUIDModel):
         max_length=16, choices=StatutEnvoi.choices, default=StatutEnvoi.A_ENVOYER
     )
     erreur = models.CharField(max_length=300, blank=True)
-    message_id = models.CharField(max_length=200, blank=True)
+    #: Indexé : le webhook du prestataire retrouve l'envoi par lui.
+    message_id = models.CharField(max_length=200, blank=True, db_index=True)
     pris_le = models.DateTimeField(null=True, blank=True)
     envoye_le = models.DateTimeField(null=True, blank=True)
 
@@ -176,3 +180,49 @@ class Envoi(UUIDModel):
 
     def __str__(self) -> str:
         return f"{self.contact.email} · {self.statut}"
+
+
+class TypeSuivi(models.TextChoices):
+    OUVERTURE = "ouverture", "Ouverture"
+    CLIC = "clic", "Clic"
+    DESINSCRIPTION = "desinscription", "Désinscription"
+    #: Rebond définitif, signalé par le prestataire.
+    REBOND = "rebond", "Rebond"
+    #: Signalé comme indésirable par le destinataire.
+    PLAINTE = "plainte", "Plainte"
+
+
+class Suivi(UUIDModel):
+    """Ce qui est arrivé à un message après son départ.
+
+    UNE ligne par (envoi, type, lien) : la dixième ouverture du même message
+    incrémente `nombre`, elle n'ajoute pas de ligne. On compte ainsi les
+    ouvertures et clics TOTAUX (somme de `nombre`) et UNIQUES (nombre de
+    lignes), sans qu'une image rechargée en boucle remplisse la base.
+
+    Les ouvertures se mesurent par une image d'un pixel : une messagerie qui
+    bloque les images n'en signale aucune, et celle d'Apple les charge toutes
+    d'avance. Le taux d'ouverture est donc un ORDRE DE GRANDEUR ; les clics,
+    eux, sont des gestes."""
+
+    envoi = models.ForeignKey(Envoi, on_delete=models.CASCADE, related_name="suivis")
+    type = models.CharField(max_length=16, choices=TypeSuivi.choices)
+    #: Le lien cliqué (vide pour les autres types).
+    url = models.CharField(max_length=2000, blank=True, default="")
+    nombre = models.PositiveIntegerField(default=1)
+    premier_le = models.DateTimeField()
+    dernier_le = models.DateTimeField()
+
+    class Meta:
+        ordering = ["premier_le"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["envoi", "type", "url"], name="lettre_suivi_unique"
+            )
+        ]
+        indexes = [models.Index(fields=["type"])]
+        verbose_name = "suivi d'envoi"
+        verbose_name_plural = "suivis d'envoi"
+
+    def __str__(self) -> str:
+        return f"{self.envoi_id} · {self.type}"

@@ -43,6 +43,21 @@ window.scrollTo = () => undefined;
 Element.prototype.scrollIntoView = () => undefined;
 
 const ENVOIS = { a_envoyer: 0, en_cours: 0, envoye: 0, echec: 0, ignore: 0 };
+const STATS = {
+  envoyes: 0,
+  delivres: 0,
+  ouvertures_uniques: 0,
+  ouvertures: 0,
+  taux_ouverture: null,
+  clics_uniques: 0,
+  clics: 0,
+  taux_clic: null,
+  desinscriptions: 0,
+  taux_desinscription: null,
+  rebonds: 0,
+  plaintes: 0,
+};
+const TAGS = `${window.location.origin}/api/dashboard/audience/tags/`;
 
 function lettre(champs: Record<string, unknown> = {}) {
   return {
@@ -57,6 +72,8 @@ function lettre(champs: Record<string, unknown> = {}) {
     cree_le: "2026-11-26T10:00:00Z",
     modifiee_le: "2026-11-26T10:00:00Z",
     envois: ENVOIS,
+    tags: [],
+    statistiques: STATS,
     ...champs,
   };
 }
@@ -68,12 +85,15 @@ function servir({ inscrits = 3, fiche = lettre() } = {}) {
         inscrits,
         en_attente_de_confirmation: 2,
         desinscrits: 1,
+        rebonds: 0,
         declencheurs: [{ valeur: "inscription", libelle: "Confirmation de l'inscription" }],
       }),
     ),
     http.get(`${DASH}/lettres/`, () => HttpResponse.json({ lettres: [fiche], inscrits })),
     http.get(`${DASH}/lettres/l1/`, () => HttpResponse.json(fiche)),
     http.get(`${DASH}/modeles/`, () => HttpResponse.json({ modeles: [] })),
+    http.get(TAGS, () => HttpResponse.json({ tags: [] })),
+    http.get(`${DASH}/destinataires/`, () => HttpResponse.json({ destinataires: inscrits })),
     // L'aperçu du serveur : le corps reçu, dans un gabarit reconnaissable.
     http.post(`${DASH}/apercu/`, async ({ request }) => {
       const corps = (await request.json()) as { corps_html: string };
@@ -387,7 +407,7 @@ describe("l'écran de la lettre", () => {
     });
     fireEvent.click(bouton);
     expect(await screen.findByText(/2 adresses ajoutées ; 1 désinscrite laissée hors de la liste/)).toBeInTheDocument();
-    expect(recu).toEqual({ texte: liste, provenance: "Export Systeme.io", consentement: true });
+    expect(recu).toEqual({ texte: liste, provenance: "Export Systeme.io", consentement: true, tags: [] });
     // Chaque lot s'atteste à nouveau.
     expect(accord).not.toBeChecked();
   });
@@ -416,5 +436,86 @@ describe("l'écran de la lettre", () => {
     const texte = await screen.findByRole("textbox", { name: "Texte de la newsletter" }, { timeout: 5000 });
     await waitFor(() => expect(texte).toHaveTextContent("Les nouvelles d'EVKHA"));
     expect(screen.getByLabelText(/^Objet/)).toHaveValue("Les nouvelles");
+  });
+
+  it("une lettre partie montre ses taux, et qui a cliqué sur quel lien", async () => {
+    const stats = {
+      ...STATS,
+      envoyes: 40,
+      delivres: 40,
+      ouvertures_uniques: 18,
+      ouvertures: 25,
+      taux_ouverture: 45,
+      clics_uniques: 4,
+      clics: 6,
+      taux_clic: 10,
+      desinscriptions: 1,
+      taux_desinscription: 2.5,
+    };
+    servir({
+      fiche: lettre({
+        statut: "envoyee",
+        terminee_le: "2026-11-26T11:00:00Z",
+        envois: { ...ENVOIS, envoye: 40 },
+        statistiques: stats,
+      }),
+    });
+    server.use(
+      http.get(`${DASH}/lettres/l1/statistiques/`, () =>
+        HttpResponse.json({
+          statistiques: stats,
+          liens: [
+            {
+              url: "https://evkha.fr/offres",
+              clics: 6,
+              clics_uniques: 4,
+              personnes: [{ email: "marie@exemple.fr", clics: 3, premier_le: "2026-11-26T12:00:00Z" }],
+            },
+          ],
+          desinscriptions: [{ email: "paul@exemple.fr", le: "2026-11-26T13:00:00Z" }],
+          rebonds: [],
+          plaintes: [],
+        }),
+      ),
+    );
+    rendre();
+    // La liste porte les taux.
+    expect(await screen.findByText("45 %")).toBeInTheDocument();
+    expect(screen.getByText("10 %")).toBeInTheDocument();
+    await ouvrirLaLettre(/Ouvrir/);
+    expect(await screen.findByRole("heading", { name: "Statistiques" })).toBeInTheDocument();
+    expect(screen.getByText("18 personnes, 25 ouvertures")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "https://evkha.fr/offres" })).toBeInTheDocument();
+    expect(screen.getByText("marie@exemple.fr")).toBeInTheDocument();
+    expect(screen.getByText(/Désinscriptions \(1\)/)).toBeInTheDocument();
+  });
+
+  it("cocher un tag restreint les destinataires et part avec la lettre", async () => {
+    servir();
+    let recu: { tags?: string[] } | null = null;
+    server.use(
+      http.get(TAGS, () =>
+        HttpResponse.json({
+          tags: [{ id: "t1", nom: "formation", contacts: 54, inscrits: 2 }],
+        }),
+      ),
+      http.get(`${DASH}/destinataires/`, ({ request }) =>
+        HttpResponse.json({
+          destinataires: new URL(request.url).searchParams.get("tags") === "t1" ? 2 : 3,
+        }),
+      ),
+      http.put(`${DASH}/lettres/l1/`, async ({ request }) => {
+        recu = (await request.json()) as { tags?: string[] };
+        return HttpResponse.json(lettre({ tags: [{ id: "t1", nom: "formation" }] }));
+      }),
+    );
+    rendre();
+    await ouvrirLaLettre();
+    expect(await screen.findByText("3 destinataires")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("checkbox", { name: /formation/ }));
+    expect(await screen.findByText("2 destinataires")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer le brouillon" }));
+    await waitFor(() => expect(recu).not.toBeNull());
+    expect(recu).toMatchObject({ tags: ["t1"] });
   });
 });

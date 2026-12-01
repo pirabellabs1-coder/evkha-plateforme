@@ -50,13 +50,19 @@ _GABARIT = """\
 </html>"""
 
 
-def _base() -> str:
+def adresse_publique() -> str:
+    """La racine des liens absolus des courriels (`EVKHA_BASE_URL`)."""
     return str(getattr(settings, "EVKHA_BASE_URL", "")).rstrip("/")
 
 
-def lien_de_desinscription(contact: Contact) -> str:
-    """Adresse ABSOLUE, jeton opaque : aucune donnée personnelle dans l'URL."""
-    return _base() + reverse("lettre-desinscription", kwargs={"jeton": contact.jeton})
+
+def lien_de_desinscription(contact: Contact, envoi_id: object = None) -> str:
+    """Adresse ABSOLUE, jeton opaque : aucune donnée personnelle dans l'URL.
+
+    `envoi_id` : le message qui porte le lien, pour compter la désinscription
+    sur la bonne lettre (`lettre.suivi.noter_la_desinscription`)."""
+    lien = adresse_publique() + reverse("lettre-desinscription", kwargs={"jeton": contact.jeton})
+    return f"{lien}?e={envoi_id}" if envoi_id else lien
 
 
 #: Un lien de confirmation vaut sept jours, et pour UNE demande : une demande
@@ -97,15 +103,22 @@ def contact_a_confirmer(jeton: str) -> Contact | None:
 
 
 def lien_de_confirmation(contact: Contact) -> str:
-    return _base() + reverse(
+    return adresse_publique() + reverse(
         "lettre-confirmation", kwargs={"jeton": jeton_de_confirmation(contact)}
     )
 
 
 def enrober(
-    *, objet: str, apercu: str, corps_html: str, lien_sortie: str | None
+    *,
+    objet: str,
+    apercu: str,
+    corps_html: str,
+    lien_sortie: str | None,
+    pixel: str | None = None,
 ) -> str:
-    """Le courriel complet. `lien_sortie` vide : aperçu ou essai, sans abonné."""
+    """Le courriel complet. `lien_sortie` vide : aperçu ou essai, sans abonné.
+    `pixel` : l'image de mesure des ouvertures (`lettre.suivi`), posée sous
+    le pied, jamais dans un aperçu ni un essai."""
     if lien_sortie:
         sortie = (
             "Vous ne souhaitez plus recevoir cette newsletter ? "
@@ -114,6 +127,11 @@ def enrober(
         )
     else:
         sortie = "Lien de désinscription : il est ajouté à chaque destinataire à l'envoi."
+    if pixel:
+        sortie += (
+            f'<img src="{escape(pixel)}" width="1" height="1" alt="" '
+            'style="display:block;width:1px;height:1px;border:0;">'
+        )
     return _GABARIT.format(
         objet=escape(objet),
         apercu=escape(apercu),

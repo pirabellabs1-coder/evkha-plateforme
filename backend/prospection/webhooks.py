@@ -187,15 +187,15 @@ _CORRESPONDANCE_RESEND: dict[str, tuple[str, _Effet]] = {
 }
 
 
-def _rebond_resend(donnee: object) -> tuple[str, _Effet]:
-    """Classe un `email.bounced` Resend selon `data.bounce.type`.
+def nature_du_rebond_resend(donnee: object) -> str:
+    """« definitif », « indetermine » ou « transitoire », selon
+    `data.bounce.type` d'un `email.bounced` Resend.
 
     Resend range sous le même événement le rejet permanent et le rejet
     transitoire, et les distingue dans la charge : « Permanent », « Transient »,
-    « Undetermined ». Un rejet transitoire est un RETARD. Un rejet indéterminé
-    est compté sans interdire l'adresse — on ne condamne pas une adresse sur un
-    doute. Sans précision (charges anciennes), `email.bounced` est par
-    définition un rejet permanent du serveur destinataire.
+    « Undetermined ». Sans précision (charges anciennes), `email.bounced` est
+    par définition un rejet permanent du serveur destinataire. Partagée par la
+    prospection et la lettre (`lettre.suivi`) : une seule lecture de la charge.
     """
     nature = ""
     if isinstance(donnee, dict):
@@ -203,8 +203,20 @@ def _rebond_resend(donnee: object) -> tuple[str, _Effet]:
         if isinstance(rebond, dict):
             nature = str(rebond.get("type") or "").strip().lower()
     if nature == "transient":
-        return TypeEvenement.RETARD, _Effet.AUCUN
+        return "transitoire"
     if nature == "undetermined":
+        return "indetermine"
+    return "definitif"
+
+
+def _rebond_resend(donnee: object) -> tuple[str, _Effet]:
+    """Classe un `email.bounced` Resend. Un rejet transitoire est un RETARD ;
+    un rejet indéterminé est compté sans interdire l'adresse — on ne condamne
+    pas une adresse sur un doute."""
+    nature = nature_du_rebond_resend(donnee)
+    if nature == "transitoire":
+        return TypeEvenement.RETARD, _Effet.AUCUN
+    if nature == "indetermine":
         return TypeEvenement.REBOND, _Effet.AUCUN
     return TypeEvenement.REBOND, _Effet.ADRESSE_INVALIDE
 

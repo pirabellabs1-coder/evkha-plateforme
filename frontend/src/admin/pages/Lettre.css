@@ -270,3 +270,54 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.875rem;
 }
+
+/* Destinataires par tags et statistiques (01/12/2026). */
+.lt-tags {
+  display: grid;
+  gap: var(--e-2);
+  margin: 0 0 var(--e-4);
+  padding: var(--e-3) var(--e-4);
+  border: 1px solid var(--evkha-bordure);
+  border-radius: 10px;
+}
+
+.lt-tags-liste {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2) var(--e-4);
+}
+
+.lt-tag-choix {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  min-height: 32px;
+}
+
+.lt-statistiques {
+  display: grid;
+  gap: var(--e-3);
+  margin: 0 0 var(--e-4);
+}
+
+.lt-statistiques h3,
+.lt-statistiques h4 {
+  margin: 0;
+}
+
+.lt-stats {
+  margin: var(--e-2) 0;
+}
+
+.lt-url a {
+  overflow-wrap: anywhere;
+}
+
+.lt-depli summary {
+  cursor: pointer;
+}
+
+.lt-depli ul {
+  margin: var(--e-2) 0 0;
+  padding-left: var(--e-4);
+}

@@ -560,6 +560,22 @@ export interface ContactDeLAudience {
   inscrit_a_la_lettre: boolean;
   lettre_le: string | null;
   desinscrit_le: string | null;
+  /** Rebond définitif : plus rien ne part vers cette adresse. */
+  rebond_le: string | null;
+  tags: TagRef[];
+}
+
+/** Un tag, tel qu'il est posé sur un contact ou une lettre. */
+export interface TagRef {
+  id: string;
+  nom: string;
+}
+
+/** Un tag de l'audience (`dashboard.audience._tags_comptes`). */
+export interface TagDeLAudience extends TagRef {
+  contacts: number;
+  /** Les contacts qui recevraient une lettre visant ce tag. */
+  inscrits: number;
 }
 
 /** Un fichier reçu du serveur, prêt à être enregistré par le navigateur. */
@@ -742,6 +758,42 @@ export interface LettreAdmin extends ContenuDeLettre {
   modifiee_le: string;
   envois: Record<StatutDEnvoi, number>;
   destinataires_prevus?: number;
+  /** Les tags visés ; vide = toute la liste. */
+  tags: TagRef[];
+  /** Brouillon ou programmée : qui la recevrait si elle partait maintenant. */
+  destinataires?: number;
+  statistiques: StatistiquesDEnvoi;
+}
+
+/** Les chiffres d'une lettre ou d'un message automatique (`lettre.suivi`).
+ *  Les taux se rapportent aux messages délivrés ; `null` si rien n'est parti. */
+export interface StatistiquesDEnvoi {
+  envoyes: number;
+  delivres: number;
+  ouvertures_uniques: number;
+  ouvertures: number;
+  taux_ouverture: number | null;
+  clics_uniques: number;
+  clics: number;
+  taux_clic: number | null;
+  desinscriptions: number;
+  taux_desinscription: number | null;
+  rebonds: number;
+  plaintes: number;
+}
+
+/** Qui a cliqué sur quel lien, qui est parti, quelles adresses ont rebondi. */
+export interface DetailDesStatistiques {
+  statistiques: StatistiquesDEnvoi;
+  liens: {
+    url: string;
+    clics: number;
+    clics_uniques: number;
+    personnes: { email: string; clics: number; premier_le: string }[];
+  }[];
+  desinscriptions: { email: string; le: string }[];
+  rebonds: { email: string; le: string }[];
+  plaintes: { email: string; le: string }[];
 }
 
 export interface ModeleDeLettre extends ContenuDeLettre {
@@ -755,6 +807,7 @@ export interface EtapeDAutomatisation extends ContenuDeLettre {
   id?: string;
   delai_jours: number;
   envoyes?: number;
+  statistiques?: StatistiquesDEnvoi;
 }
 
 export interface AutomatisationAdmin {
@@ -770,6 +823,8 @@ export interface ResumeDeLaLettre {
   inscrits: number;
   en_attente_de_confirmation: number;
   desinscrits: number;
+  /** Inscrits dont l'adresse a rebondi : plus rien ne leur part. */
+  rebonds: number;
   declencheurs: { valeur: Declencheur; libelle: string }[];
 }
 
@@ -1057,6 +1112,21 @@ export const adminApi = {
     lettre
       ? telecharger("/audience.csv?lettre=1", "newsletter-evkha-inscrits.csv")
       : telecharger("/audience.csv", "audience-evkha.csv"),
+  tagsDeLAudience: () => get<{ tags: TagDeLAudience[] }>("/audience/tags/"),
+  creerUnTag: (nom: string) => post<TagDeLAudience>("/audience/tags/", { nom }),
+  renommerUnTag: (tagId: string, nom: string) =>
+    ecrireEnJson<TagDeLAudience>("PUT", `/audience/tags/${tagId}/`, { nom }),
+  supprimerUnTag: (tagId: string) =>
+    ecrireEnJson<{ supprime: boolean }>("DELETE", `/audience/tags/${tagId}/`),
+  /** Pose (ou retire) le tag sur les contacts dont l'adresse est collée. */
+  poserUnTagParListe: (tagId: string, texte: string, retirer = false) =>
+    post<{ contacts: number; inconnues: number; invalides_total: number }>(
+      `/audience/tags/${tagId}/adresses/`,
+      { texte, retirer },
+    ),
+  /** Remplace les tags d'un contact. */
+  tagsDuContact: (contactId: string, tags: string[]) =>
+    ecrireEnJson<{ contact: ContactDeLAudience }>("PUT", `/audience/${contactId}/tags/`, { tags }),
   desinscrireDeLaLettre: (contactId: string) =>
     post<{ contact: ContactDeLAudience }>(`/audience/${contactId}/desinscrire/`, {}),
   /** Efface un contact et ses demandes, à sa demande (RGPD). Irréversible. */
@@ -1067,9 +1137,18 @@ export const adminApi = {
   resumeDeLaLettre: () => get<ResumeDeLaLettre>("/lettre/"),
   lettres: () => get<{ lettres: LettreAdmin[]; inscrits: number }>("/lettre/lettres/"),
   lettre: (id: string) => get<LettreAdmin>(`/lettre/lettres/${id}/`),
-  creerUneLettre: (contenu: ContenuDeLettre) => post<LettreAdmin>("/lettre/lettres/", contenu),
-  modifierUneLettre: (id: string, contenu: ContenuDeLettre) =>
-    ecrireEnJson<LettreAdmin>("PUT", `/lettre/lettres/${id}/`, contenu),
+  /** `tags` : les identifiants des tags visés ; vide = toute la liste. */
+  creerUneLettre: (contenu: ContenuDeLettre, tags: string[] = []) =>
+    post<LettreAdmin>("/lettre/lettres/", { ...contenu, tags }),
+  modifierUneLettre: (id: string, contenu: ContenuDeLettre, tags: string[] = []) =>
+    ecrireEnJson<LettreAdmin>("PUT", `/lettre/lettres/${id}/`, { ...contenu, tags }),
+  statistiquesDeLettre: (id: string) =>
+    get<DetailDesStatistiques>(`/lettre/lettres/${id}/statistiques/`),
+  /** Combien recevraient une lettre visant ces tags (aucun : toute la liste). */
+  destinatairesDeLettre: (tags: string[]) =>
+    get<{ destinataires: number }>(
+      `/lettre/destinataires/?tags=${tags.map(encodeURIComponent).join(",")}`,
+    ),
   supprimerUneLettre: (id: string) =>
     ecrireEnJson<{ supprimee: boolean }>("DELETE", `/lettre/lettres/${id}/`),
   /** `quand` nul : la lettre part à la prochaine minute. */
@@ -1087,7 +1166,12 @@ export const adminApi = {
   },
   /** Inscrit directement les adresses trouvées dans `texte` (liste collée,
    *  export CSV). `consentement` : la gérante atteste leur accord. */
-  ajouterDesAbonnes: (texte: string, provenance: string, consentement: boolean) =>
+  ajouterDesAbonnes: (
+    texte: string,
+    provenance: string,
+    consentement: boolean,
+    tags: string[] = [],
+  ) =>
     post<{
       ajoutees: number;
       deja_inscrites: number;
@@ -1096,7 +1180,8 @@ export const adminApi = {
       invalides: string[];
       invalides_total: number;
       inscrits: number;
-    }>("/lettre/abonnes/", { texte, provenance, consentement }),
+      tagues: number;
+    }>("/lettre/abonnes/", { texte, provenance, consentement, tags }),
   modelesDeLettre: () => get<{ modeles: ModeleDeLettre[] }>("/lettre/modeles/"),
   creerUnModele: (modele: Omit<ModeleDeLettre, "id" | "modifie_le">) =>
     post<ModeleDeLettre>("/lettre/modeles/", modele),

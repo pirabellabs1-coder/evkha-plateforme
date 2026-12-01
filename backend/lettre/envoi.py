@@ -34,13 +34,13 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from django.db import transaction
-from django.db.models import Exists, F, OuterRef, Q
+from django.db.models import Exists, F, OuterRef, Q, QuerySet
 from django.utils import timezone
 
-from audience.models import Contact, Demande, Origine, inscrits_q
+from audience.models import Contact, Demande, Origine, destinataires_q, inscrits_q
 from integrations.brevo import get_transactional_email_client
 
-from . import gabarit
+from . import gabarit, suivi
 from .models import (
     Automatisation,
     Declencheur,
@@ -172,6 +172,16 @@ def purger_les_demandes_sans_reponse(maintenant: datetime) -> int:
 # --- 2. Lettres -------------------------------------------------------------
 
 
+def destinataires(lettre: Lettre) -> QuerySet[Contact]:
+    """Les contacts qui recevraient cette lettre maintenant : inscrits,
+    joignables, et — si la lettre vise des tags — porteurs de l'un d'eux."""
+    cibles = Contact.objects.filter(destinataires_q())
+    tags = list(lettre.tags.values_list("pk", flat=True)) if lettre.pk else []
+    if tags:
+        cibles = cibles.filter(tags__in=tags).distinct()
+    return cibles
+
+
 def lancer(lettre: Lettre) -> int:
     """La lettre part : une ligne d'envoi par inscrit, maintenant.
 
@@ -182,7 +192,7 @@ def lancer(lettre: Lettre) -> int:
         verrou = Lettre.objects.select_for_update().get(pk=lettre.pk)
         if verrou.statut not in (StatutLettre.BROUILLON, StatutLettre.PROGRAMMEE):
             return 0
-        contacts = list(Contact.objects.filter(inscrits_q()).values_list("pk", flat=True))
+        contacts = list(destinataires(verrou).values_list("pk", flat=True))
         Envoi.objects.bulk_create(
             [Envoi(lettre=verrou, contact_id=pk) for pk in contacts],
             ignore_conflicts=True,
@@ -232,7 +242,7 @@ def _evenements(automatisation: Automatisation, etape: Etape, maintenant: dateti
     # toutes les personnes arrivées entre-temps.
     depuis = max(automatisation.active_depuis, etape.created_at)
     seuil = maintenant - timedelta(days=etape.delai_jours)
-    inscrits = Contact.objects.filter(inscrits_q())
+    inscrits = Contact.objects.filter(destinataires_q())
     if automatisation.declencheur == Declencheur.INSCRIPTION:
         # Les abonnés AJOUTÉS par la gérante (une liste reprise d'ailleurs)
         # ne sont pas de nouveaux inscrits : leur souhaiter la bienvenue à
@@ -311,15 +321,21 @@ def envoyer_un(envoi: Envoi) -> str:
         envoi.lettre_id is not None
         and Lettre.objects.filter(pk=envoi.lettre_id, statut=StatutLettre.ANNULEE).exists()
     )
-    if suspendu or not contact.inscrit_a_la_lettre:
+    if suspendu or not contact.inscrit_a_la_lettre or contact.rebond_le is not None:
         Envoi.objects.filter(pk=envoi.pk).update(
             statut=StatutEnvoi.IGNORE, updated_at=timezone.now()
         )
         return StatutEnvoi.IGNORE
     try:
         objet, apercu, corps = _contenu(envoi)
-        lien = gabarit.lien_de_desinscription(contact)
-        html = gabarit.enrober(objet=objet, apercu=apercu, corps_html=corps, lien_sortie=lien)
+        lien = gabarit.lien_de_desinscription(contact, envoi.pk)
+        html = gabarit.enrober(
+            objet=objet,
+            apercu=apercu,
+            corps_html=suivi.marquer_les_liens(corps, envoi.pk),
+            lien_sortie=lien,
+            pixel=suivi.lien_d_ouverture(envoi.pk),
+        )
         message_id = _envoyer(contact.email, objet, html, lien)
     except Ralenti:
         Envoi.objects.filter(pk=envoi.pk).update(

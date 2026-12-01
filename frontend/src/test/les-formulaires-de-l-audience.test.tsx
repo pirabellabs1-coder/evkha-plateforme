@@ -256,6 +256,8 @@ const CONTACTS = [
     inscrit_a_la_lettre: true,
     lettre_le: "2026-11-25T09:00:00+00:00",
     desinscrit_le: null,
+    rebond_le: null,
+    tags: [],
   },
   {
     id: "22222222-2222-2222-2222-222222222222",
@@ -266,6 +268,8 @@ const CONTACTS = [
     inscrit_a_la_lettre: false,
     lettre_le: null,
     desinscrit_le: null,
+    rebond_le: null,
+    tags: [],
   },
 ];
 
@@ -280,6 +284,10 @@ function rendreLEcran() {
 }
 
 describe("l'écran Audience", () => {
+  beforeEach(() => {
+    server.use(http.get(`${DASH}/audience/tags/`, () => HttpResponse.json({ tags: [] })));
+  });
+
   it("liste les adresses, leurs demandes et la lettre", async () => {
     server.use(
       http.get(`${DASH}/audience/`, () =>

@@ -885,7 +885,10 @@ def test_un_gros_import_passe_en_peu_de_requetes(
     client_admin: Any, django_assert_max_num_queries: Any
 ) -> None:
     texte = "\n".join(f"p{i}@exemple.fr" for i in range(2000))
-    with django_assert_max_num_queries(40):
+    # Borne de l'ordre d'une cinquantaine, pas de 2 000. Sous SQLite, chaque
+    # colonne ajoutée à `Contact` raccourcit les lots d'insertion (999
+    # paramètres par requête) : `rebond_le` (01/12/2026) en a ajouté deux.
+    with django_assert_max_num_queries(48):
         corps = _ajouter(client_admin, texte).json()
     assert corps["ajoutees"] == 2000
 

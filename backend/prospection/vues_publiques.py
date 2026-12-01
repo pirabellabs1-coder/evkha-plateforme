@@ -20,6 +20,7 @@ from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.utils.html import escape
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
+from lettre import suivi as suivi_de_la_lettre
 
 from integrations.models import IntegrationProvider
 from integrations.views import _extract_token
@@ -119,7 +120,14 @@ def webhook_resend(request: HttpRequest) -> JsonResponse:
         event_id=f"resend:{stable_payload_hash(charge_audit)}",
         payload=charge_audit,
     )
-    traces = sum(1 for e in evenements if enregistrer_evenement_resend(e) is not None)
+    # Resend n'a qu'UN point d'arrivée pour tout le compte : un événement qui
+    # ne désigne aucun message de prospection peut venir de la lettre.
+    traces = sum(
+        1
+        for e in evenements
+        if enregistrer_evenement_resend(e) is not None
+        or suivi_de_la_lettre.enregistrer_evenement_resend(e) is not None
+    )
     return JsonResponse({"accepted": True, "traces": traces, "recus": len(evenements)}, status=202)
 
 

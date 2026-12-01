@@ -11,3 +11,76 @@
 .aud-actions {
   justify-content: flex-end;
 }
+
+/* Tags (01/12/2026). */
+.aud-filtres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-3);
+}
+
+.aud-filtres .champ {
+  flex: 1 1 14rem;
+}
+
+.aud-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-1);
+}
+
+.aud-tag {
+  display: inline-block;
+  padding: 2px var(--e-2);
+  border: 1px solid var(--evkha-bordure-forte);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.aud-tags-choix summary {
+  cursor: pointer;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+}
+
+.aud-tags-choix fieldset {
+  display: grid;
+  gap: var(--e-1);
+  margin: var(--e-1) 0 0;
+  padding: var(--e-2);
+  border: 1px solid var(--evkha-bordure);
+  border-radius: 8px;
+}
+
+.aud-tag-case {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  min-height: 28px;
+}
+
+.aud-tag-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--e-2);
+  margin-top: var(--e-4);
+}
+
+.aud-tag-liste {
+  margin-top: var(--e-4);
+}
+
+.aud-tag-liste summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.aud-tag-liste-corps {
+  display: grid;
+  gap: var(--e-3);
+  margin-top: var(--e-3);
+}

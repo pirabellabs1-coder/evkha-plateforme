@@ -1,5 +1,15 @@
 /** Petites fonctions de l'écran de la lettre, hors des composants. */
 
+import type { TagRef } from "../../api";
+
+/** La clé de cache des tags de l'audience, partagée par la lettre et l'audience. */
+export const CLE_TAGS = ["admin", "audience", "tags"] as const;
+
+/** « formation, LegalPlace » ou « Toute la liste ». */
+export function nomsDesTags(tags: TagRef[]): string {
+  return tags.length === 0 ? "Toute la liste" : tags.map((t) => t.nom).join(", ");
+}
+
 /** Une adresse de lien acceptable : web ou courriel. Le serveur refuse le
  *  reste de toute façon ; on le dit ici, au moment de la saisie. */
 export function adresseDeLien(saisie: string): string | null {

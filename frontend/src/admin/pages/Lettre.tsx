@@ -38,8 +38,9 @@ import {
   Squelette,
   Vide,
 } from "../../espace/composants/Interface";
-import { message } from "./lettre/outils";
+import { message, nomsDesTags } from "./lettre/outils";
 import { ChampsDuContenu, Relecture, Vignette } from "./lettre/Redaction";
+import { ChoixDesTags, StatistiquesDeLaLettre, TuilesDeStatistiques } from "./lettre/Statistiques";
 import "./Lettre.css";
 
 type Onglet = "lettres" | "modeles" | "automatisations" | "abonnes";
@@ -92,6 +93,7 @@ function FicheDeLettre({
   const [contenu, setContenu] = useState<ContenuDeLettre | null>(lettreId ? null : depart);
   const [quand, setQuand] = useState("");
   const [retour, setRetour] = useState<{ ton: "succes" | "echec"; texte: string } | null>(null);
+  const [tags, setTags] = useState<string[] | null>(lettreId ? null : []);
 
   const lecture = useQuery({
     queryKey: [...CLE, "lettre", id],
@@ -106,8 +108,20 @@ function FicheDeLettre({
   if (lettre && contenu === null) {
     setContenu({ objet: lettre.objet, apercu: lettre.apercu, corps_html: lettre.corps_html });
   }
+  if (lettre && tags === null) {
+    setTags(lettre.tags.map((t) => t.id));
+  }
   const statut: StatutDeLettre = lettre?.statut ?? "brouillon";
   const modifiable = statut === "brouillon";
+  const tagsChoisis = tags ?? [];
+  const compte = useQuery({
+    queryKey: [...CLE, "destinataires", [...tagsChoisis].sort().join(",")],
+    queryFn: () => adminApi.destinatairesDeLettre(tagsChoisis),
+    enabled: modifiable && tags !== null,
+  });
+  // Ce que la lettre toucherait : le compte des tags cochés tant qu'elle se
+  // rédige, celui du serveur une fois programmée.
+  const cible = modifiable ? (compte.data?.destinataires ?? inscrits) : (lettre?.destinataires ?? inscrits);
 
   function rafraichir(maj?: Lettre) {
     if (maj) cache.setQueryData([...CLE, "lettre", maj.id], maj);
@@ -118,8 +132,8 @@ function FicheDeLettre({
   async function enregistrer(): Promise<Lettre> {
     if (!contenu) throw new Error("Rien à enregistrer.");
     const maj = id
-      ? await adminApi.modifierUneLettre(id, contenu)
-      : await adminApi.creerUneLettre(contenu);
+      ? await adminApi.modifierUneLettre(id, contenu, tagsChoisis)
+      : await adminApi.creerUneLettre(contenu, tagsChoisis);
     // Le texte saisi reste celui de l'éditeur : réinjecter la version
     // nettoyée par le serveur (mêmes balises, écrites autrement) ferait
     // sauter le curseur et vider l'historique d'annulation.
@@ -197,7 +211,7 @@ function FicheDeLettre({
   function envoyerMaintenant() {
     if (
       window.confirm(
-        `Envoyer « ${contenu?.objet} » maintenant à ${f.nombre(inscrits)} inscrit${inscrits > 1 ? "s" : ""} ? Une newsletter envoyée ne se rattrape pas.`,
+        `Envoyer « ${contenu?.objet} » maintenant à ${f.nombre(cible)} inscrit${cible > 1 ? "s" : ""} ? Une newsletter envoyée ne se rattrape pas.`,
       )
     ) {
       programmation.mutate(null);
@@ -238,6 +252,17 @@ function FicheDeLettre({
     >
       <Retour retour={retour} />
       <ChampsDuContenu contenu={contenu} changer={setContenu} lectureSeule={!modifiable} />
+      {tags !== null && (
+        <ChoixDesTags
+          choisis={tagsChoisis}
+          changer={setTags}
+          lectureSeule={!modifiable}
+          destinataires={modifiable ? compte.data?.destinataires : lettre?.destinataires}
+        />
+      )}
+      {id && lettre && lettre.statistiques.envoyes > 0 && (
+        <StatistiquesDeLaLettre lettreId={id} enCours={statut === "en_cours"} />
+      )}
       <Relecture contenu={contenu} />
 
       <div className="lt-pied">
@@ -266,7 +291,7 @@ function FicheDeLettre({
                 type="button"
                 className="bouton bouton-contour"
                 onClick={programmer}
-                disabled={occupe || !prete || !quand || inscrits === 0}
+                disabled={occupe || !prete || !quand || cible === 0}
               >
                 Programmer
               </button>
@@ -274,15 +299,21 @@ function FicheDeLettre({
                 type="button"
                 className="bouton bouton-principal"
                 onClick={envoyerMaintenant}
-                disabled={occupe || !prete || inscrits === 0}
+                disabled={occupe || !prete || cible === 0}
               >
                 Envoyer maintenant
               </button>
             </div>
-            {inscrits === 0 && (
+            {inscrits === 0 ? (
               <p className="lt-note">
                 Personne n'a encore confirmé son inscription : l'envoi s'ouvrira au premier abonné.
               </p>
+            ) : (
+              cible === 0 && (
+                <p className="lt-note">
+                  Aucun inscrit ne porte les tags cochés : cochez-en d'autres, ou aucun pour toute la liste.
+                </p>
+              )
             )}
           </>
         )}
@@ -412,7 +443,10 @@ function OngletLettres({
                 <th scope="col">Objet</th>
                 <th scope="col">État</th>
                 <th scope="col">Date</th>
+                <th scope="col">Destinataires</th>
                 <th scope="col">Reçues</th>
+                <th scope="col">Ouvertures</th>
+                <th scope="col">Clics</th>
                 <th scope="col">
                   Action
                 </th>
@@ -432,9 +466,16 @@ function OngletLettres({
                         ? f.dateHeure(l.terminee_le)
                         : f.dateHeure(l.modifiee_le)}
                   </td>
+                  <td>{nomsDesTags(l.tags)}</td>
                   <td>
                     {f.nombre(l.envois.envoye)}
                     {l.envois.echec > 0 && ` (${f.nombre(l.envois.echec)} échec${l.envois.echec > 1 ? "s" : ""})`}
+                  </td>
+                  <td className="console-tabulaire">
+                    {l.statistiques.taux_ouverture === null ? "—" : `${l.statistiques.taux_ouverture.toLocaleString("fr-FR")} %`}
+                  </td>
+                  <td className="console-tabulaire">
+                    {l.statistiques.taux_clic === null ? "—" : `${l.statistiques.taux_clic.toLocaleString("fr-FR")} %`}
                   </td>
                   <td>
                     <button
@@ -797,6 +838,9 @@ function FicheDAutomatisation({
             {etape.envoyes !== undefined && etape.envoyes > 0 && (
               <p className="lt-detail">Déjà reçu par {f.nombre(etape.envoyes)} personne{etape.envoyes > 1 ? "s" : ""}.</p>
             )}
+            {etape.statistiques && etape.statistiques.envoyes > 0 && (
+              <TuilesDeStatistiques stats={etape.statistiques} />
+            )}
             <ChampsDuContenu
               contenu={etape}
               changer={(c) => changerEtape(rang, c)}
@@ -938,11 +982,16 @@ function AjoutDAbonnes() {
   const [texte, setTexte] = useState("");
   const [provenance, setProvenance] = useState("");
   const [accord, setAccord] = useState(false);
+  const [tags, setTags] = useState("");
   const [retour, setRetour] = useState<{ ton: "succes" | "echec"; texte: string } | null>(null);
   const [lecture, setLecture] = useState("");
+  const nomsDeTags = tags
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
 
   const ajout = useMutation({
-    mutationFn: () => adminApi.ajouterDesAbonnes(texte, provenance, accord),
+    mutationFn: () => adminApi.ajouterDesAbonnes(texte, provenance, accord, nomsDeTags),
     onSuccess: (r) => {
       void cache.invalidateQueries({ queryKey: [...CLE] });
       void cache.invalidateQueries({ queryKey: ["admin", "audience"] });
@@ -965,6 +1014,12 @@ function AjoutDAbonnes() {
         morceaux.push(
           `illisibles : ${r.invalides.join(", ")}${reste > 0 ? ` et ${f.nombre(reste)} autre${reste > 1 ? "s" : ""}` : ""}`,
         );
+      }
+      if (r.tagues) {
+        morceaux.push(
+          `tag${nomsDeTags.length > 1 ? "s" : ""} ${nomsDeTags.join(", ")} posé${nomsDeTags.length > 1 ? "s" : ""} sur ${f.nombre(r.tagues)} adresse${r.tagues > 1 ? "s" : ""}`,
+        );
+        void cache.invalidateQueries({ queryKey: ["admin", "audience", "tags"] });
       }
       setRetour({ ton: "succes", texte: `${morceaux.join(" ; ")}. ${f.nombre(r.inscrits)} abonnés en tout.` });
       setTexte("");
@@ -1053,6 +1108,24 @@ function AjoutDAbonnes() {
           />
           <span className="champ-aide" id={`${id}-provenance-aide`}>
             Gardé avec chaque adresse : c'est la trace de leur accord.
+          </span>
+        </div>
+        <div className="champ">
+          <label className="champ-libelle" htmlFor={`${id}-tags`}>
+            Tags à poser (facultatif)
+          </label>
+          <input
+            id={`${id}-tags`}
+            className="champ-saisie"
+            value={tags}
+            maxLength={600}
+            placeholder="formation, LegalPlace"
+            aria-describedby={`${id}-tags-aide`}
+            onChange={(e) => setTags(e.target.value)}
+          />
+          <span className="champ-aide" id={`${id}-tags-aide`}>
+            Séparés par des virgules. Créés s'ils n'existent pas, et posés sur toutes les adresses
+            de la liste, même déjà abonnées.
           </span>
         </div>
         <label className="lt-bascule">

@@ -28,6 +28,7 @@ from datetime import datetime
 
 from django.db import models
 from django.db.models import F, Q
+from django.db.models.functions import Lower
 
 from core.models import UUIDModel
 
@@ -46,6 +47,28 @@ class Origine(models.TextChoices):
     #: Ajoutée par la gérante (une personne qui a accepté ailleurs, par
     #: exemple la liste reprise de Systeme.io) : la trace de QUI a inscrit.
     AJOUT = "ajout", "Ajout par l'administration"
+
+
+class Tag(UUIDModel):
+    """Une étiquette posée par la gérante sur des contacts (« formation »,
+    « LegalPlace »…) : pour savoir d'où vient une personne, et pour n'écrire
+    qu'à une partie de la liste (`lettre.Lettre.tags`).
+
+    Le nom est unique SANS tenir compte de la casse : « Formation » et
+    « formation » ne doivent pas devenir deux listes qui se recouvrent."""
+
+    nom = models.CharField(max_length=60)
+
+    class Meta:
+        ordering = ["nom"]
+        constraints = [
+            models.UniqueConstraint(Lower("nom"), name="audience_tag_nom_unique_ci"),
+        ]
+        verbose_name = "tag"
+        verbose_name_plural = "tags"
+
+    def __str__(self) -> str:
+        return self.nom
 
 
 class Contact(UUIDModel):
@@ -67,6 +90,11 @@ class Contact(UUIDModel):
     #: `audience.vues_publiques.RELANCES_MAX`, plus rien ne part : le
     #: formulaire public ne doit pas servir à écrire sans fin à un tiers.
     confirmations_sans_reponse = models.PositiveSmallIntegerField(default=0)
+    #: Rebond DÉFINITIF signalé par le prestataire (la boîte n'existe pas) :
+    #: on n'y écrit plus. Ce n'est pas un retrait du consentement — la
+    #: personne n'a rien demandé —, d'où un champ à part de `desinscrit_le`.
+    rebond_le = models.DateTimeField(null=True, blank=True)
+    tags = models.ManyToManyField(Tag, blank=True, related_name="contacts")
 
     class Meta:
         ordering = ["-created_at"]
@@ -99,7 +127,12 @@ class Contact(UUIDModel):
         double consentement (une demande, puis un clic dans la boîte)."""
         self.lettre_le = quand
         self.confirmations_sans_reponse = 0
-        self.save(update_fields=["lettre_le", "confirmations_sans_reponse", "updated_at"])
+        # Le courriel de confirmation est ARRIVÉ, puisqu'on a cliqué dedans :
+        # la boîte est joignable, un ancien rebond ne vaut plus.
+        self.rebond_le = None
+        self.save(
+            update_fields=["lettre_le", "confirmations_sans_reponse", "rebond_le", "updated_at"]
+        )
         # Revenue d'elle-même, preuve à l'appui : l'opposition tombe.
         from .adresses import empreinte  # noqa: PLC0415
 
@@ -112,6 +145,12 @@ def inscrits_q() -> Q:
     return Q(lettre_le__isnull=False) & (
         Q(desinscrit_le__isnull=True) | Q(desinscrit_le__lt=F("lettre_le"))
     )
+
+
+def destinataires_q() -> Q:
+    """Qui reçoit vraiment : inscrit ET joignable. Toute mise en file d'un
+    envoi passe par ce filtre (lettres et automatisations)."""
+    return inscrits_q() & Q(rebond_le__isnull=True)
 
 
 class Demande(UUIDModel):

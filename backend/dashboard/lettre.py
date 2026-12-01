@@ -33,7 +33,7 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from lettre import envoi as pompe
-from lettre import gabarit
+from lettre import gabarit, suivi
 from lettre.models import (
     PREFIXE_IMAGES,
     Automatisation,
@@ -48,7 +48,8 @@ from lettre.models import (
 from lettre.nettoyage import nettoyer
 
 from audience.adresses import adresse_normalisee, empreinte, lire_les_adresses
-from audience.models import Contact, Demande, Opposition, Origine, inscrits_q
+from audience.models import Contact, Demande, Opposition, Origine, Tag, destinataires_q, inscrits_q
+from dashboard.audience import NOM_MAX, TAGS_MAX, tags_nommes
 from evkha.signatures import absolu
 from organisations import limitation
 
@@ -129,6 +130,8 @@ def resume(request: HttpRequest) -> HttpResponse:
                 "desinscrits": Contact.objects.filter(desinscrit_le__isnull=False)
                 .exclude(inscrits_q())
                 .count(),
+                # Inscrits que plus rien n'atteint : la boîte n'existe pas.
+                "rebonds": Contact.objects.filter(inscrits_q(), rebond_le__isnull=False).count(),
                 "declencheurs": [
                     {"valeur": v, "libelle": libelle} for v, libelle in Declencheur.choices
                 ],
@@ -160,7 +163,12 @@ def _vue_lettre(lettre: Lettre, *, complet: bool = False) -> dict[str, Any]:
         "cree_le": lettre.created_at.isoformat(),
         "modifiee_le": lettre.updated_at.isoformat(),
         "envois": _bilan(lettre),
+        "tags": [{"id": str(t.id), "nom": t.nom} for t in lettre.tags.all()],
+        "statistiques": suivi.statistiques(lettre.envois.all()),
     }
+    if lettre.statut in (StatutLettre.BROUILLON, StatutLettre.PROGRAMMEE):
+        # Ce que la lettre toucherait si elle partait maintenant.
+        vue["destinataires"] = pompe.destinataires(lettre).count()
     if complet:
         vue["corps_html"] = lettre.corps_html
     return vue
@@ -178,6 +186,33 @@ def _lire_lettre(charge: dict[str, Any]) -> tuple[dict[str, str], HttpResponse |
     }, None
 
 
+def _lire_tags(charge: dict[str, Any]) -> tuple[list[Tag] | None, HttpResponse | None]:
+    """Les tags visés par la lettre. Absents de la charge : on n'y touche pas
+    (None) ; liste vide : toute la liste."""
+    if "tags" not in charge:
+        return None, None
+    brut = charge.get("tags")
+    if not isinstance(brut, list) or not all(isinstance(t, str) and _uuid(t) for t in brut):
+        return None, _refus("Liste de tags illisible.", "tags_invalides")
+    choisis = list(Tag.objects.filter(pk__in=brut))
+    if len(choisis) != len(set(brut)):
+        return None, _refus("Un de ces tags n'existe plus.", "tag_introuvable", 409)
+    return choisis, None
+
+
+@require_http_methods(["GET"])
+def destinataires(request: HttpRequest) -> HttpResponse:
+    """`?tags=<id>,<id>` : combien de personnes recevraient une lettre qui
+    vise ces tags (aucun : toute la liste)."""
+    brut = [t for t in request.GET.get("tags", "").split(",") if t]
+    if len(brut) > TAGS_MAX or not all(_uuid(t) for t in brut):
+        return _refus("Liste de tags illisible.", "tags_invalides")
+    cibles = Contact.objects.filter(destinataires_q())
+    if brut:
+        cibles = cibles.filter(tags__in=brut).distinct()
+    return _sans_cache(JsonResponse({"destinataires": cibles.count()}))
+
+
 @csrf_exempt
 @require_http_methods(["GET", "POST"])
 def lettres(request: HttpRequest) -> HttpResponse:
@@ -185,15 +220,24 @@ def lettres(request: HttpRequest) -> HttpResponse:
         return _sans_cache(
             JsonResponse(
                 {
-                    "lettres": [_vue_lettre(lettre) for lettre in Lettre.objects.all()],
+                    "lettres": [
+                        _vue_lettre(lettre) for lettre in Lettre.objects.prefetch_related("tags")
+                    ],
                     "inscrits": _compte_inscrits(),
                 }
             )
         )
-    champs, refus = _lire_lettre(_corps(request))
+    charge = _corps(request)
+    champs, refus = _lire_lettre(charge)
     if refus:
         return refus
-    lettre = Lettre.objects.create(**champs)
+    visees, refus = _lire_tags(charge)
+    if refus:
+        return refus
+    with transaction.atomic():
+        lettre = Lettre.objects.create(**champs)
+        if visees:
+            lettre.tags.set(visees)
     return JsonResponse(_vue_lettre(lettre, complet=True), status=201)
 
 
@@ -219,15 +263,22 @@ def lettre(request: HttpRequest, lettre_id: str) -> HttpResponse:
             )
         cible.delete()
         return JsonResponse({"supprimee": True})
-    champs, refus = _lire_lettre(_corps(request))
+    charge = _corps(request)
+    champs, refus = _lire_lettre(charge)
+    if refus:
+        return refus
+    visees, refus = _lire_tags(charge)
     if refus:
         return refus
     # Écriture SOUS CONDITION : une programmation arrivée entre la lecture et
     # l'écriture (un autre onglet, la pompe) ne doit pas être recouverte par
     # un « brouillon » — les envois partiraient d'une lettre qui ne le dit plus.
-    modifiees = Lettre.objects.filter(pk=cible.pk, statut=StatutLettre.BROUILLON).update(
-        **champs, updated_at=timezone.now()
-    )
+    with transaction.atomic():
+        modifiees = Lettre.objects.filter(pk=cible.pk, statut=StatutLettre.BROUILLON).update(
+            **champs, updated_at=timezone.now()
+        )
+        if modifiees and visees is not None:
+            cible.tags.set(visees)
     if not modifiees:
         return _refus(
             "Seul un brouillon se modifie. Déprogrammez la lettre pour la reprendre.",
@@ -236,6 +287,19 @@ def lettre(request: HttpRequest, lettre_id: str) -> HttpResponse:
         )
     cible.refresh_from_db()
     return JsonResponse(_vue_lettre(cible, complet=True))
+
+
+@require_http_methods(["GET"])
+def statistiques(request: HttpRequest, lettre_id: str) -> HttpResponse:
+    """Les chiffres de la lettre, et le détail : qui a cliqué sur quel lien,
+    qui s'est désinscrit, quelles adresses ont rebondi."""
+    cible = _trouver_lettre(lettre_id)
+    if cible is None:
+        return _refus("Newsletter introuvable.", "introuvable", 404)
+    envois = cible.envois.all()
+    return _sans_cache(
+        JsonResponse({"statistiques": suivi.statistiques(envois), **suivi.detail(envois)})
+    )
 
 
 @csrf_exempt
@@ -249,8 +313,14 @@ def programmer(request: HttpRequest, lettre_id: str) -> HttpResponse:
         return _refus("Cette lettre est déjà programmée ou partie.", "lettre_engagee", 409)
     if not cible.corps_html.strip():
         return _refus("La lettre est vide.", "lettre_vide")
-    inscrits = _compte_inscrits()
+    inscrits = pompe.destinataires(cible).count()
     if inscrits == 0:
+        if cible.tags.exists():
+            return _refus(
+                "Aucun inscrit ne porte les tags choisis : personne ne recevrait cette lettre.",
+                "aucun_inscrit",
+                409,
+            )
         return _refus("Personne n'est encore inscrit à la lettre.", "aucun_inscrit", 409)
     quand_brut = _corps(request).get("quand")
     maintenant = timezone.now()
@@ -443,6 +513,15 @@ def ajouter_des_abonnes(request: HttpRequest) -> HttpResponse:
     texte = charge.get("texte")
     if not isinstance(texte, str) or "@" not in texte:
         return _refus("Collez au moins une adresse e-mail.", "aucune_adresse")
+    noms = charge.get("tags", [])
+    if not isinstance(noms, list) or not all(isinstance(n, str) for n in noms) or len(noms) > 20:
+        return _refus("Tags illisibles (20 au plus).", "tags_invalides")
+    noms = [n for n in noms if n.strip()]
+    if any(len(n.strip()) > NOM_MAX for n in noms):
+        return _refus(f"Un nom de tag tient en {NOM_MAX} caractères.", "tags_invalides")
+    nouveaux = [n for n in noms if not Tag.objects.filter(nom__iexact=n.strip()).exists()]
+    if Tag.objects.count() + len(nouveaux) > TAGS_MAX:
+        return _refus(f"{TAGS_MAX} tags au plus.", "trop_de_tags")
     lecture = lire_les_adresses(texte)
     if len(lecture.valides) + len(lecture.invalides) > AJOUTS_MAX:
         return _refus(
@@ -496,6 +575,22 @@ def ajouter_des_abonnes(request: HttpRequest) -> HttpResponse:
             ],
             batch_size=1000,
         )
+        # Les tags vont à TOUTES les adresses lues qui ont une fiche, déjà
+        # inscrites et désinscrites comprises : un tag dit d'où vient la
+        # personne, il n'inscrit personne.
+        tagues = 0
+        if noms:
+            porteurs = list(
+                Contact.objects.filter(email__in=lecture.valides).values_list("pk", flat=True)
+            )
+            Lien = Contact.tags.through
+            for t in tags_nommes(noms):
+                Lien.objects.bulk_create(
+                    [Lien(contact_id=pk, tag_id=t.pk) for pk in porteurs],
+                    batch_size=1000,
+                    ignore_conflicts=True,
+                )
+            tagues = len(porteurs)
     return JsonResponse(
         {
             "ajoutees": len(crees) + len(connues),
@@ -508,6 +603,7 @@ def ajouter_des_abonnes(request: HttpRequest) -> HttpResponse:
             "invalides": lecture.invalides[:20],
             "invalides_total": len(lecture.invalides),
             "inscrits": _compte_inscrits(),
+            "tagues": tagues,
         }
     )
 
@@ -589,6 +685,7 @@ def _vue_automatisation(automatisation: Automatisation) -> dict[str, Any]:
                 "apercu": etape.apercu,
                 "corps_html": etape.corps_html,
                 "envoyes": etape.envois.filter(statut=StatutEnvoi.ENVOYE).count(),
+                "statistiques": suivi.statistiques(etape.envois.all()),
             }
             for etape in etapes
         ],
