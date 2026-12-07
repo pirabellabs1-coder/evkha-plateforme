@@ -322,7 +322,11 @@ export function Blog() {
       </section>
 
       {/* ── La lettre ───────────────────────────────────────────────────── */}
-      <section className="acc-section acc-section-suite" aria-labelledby="res-lettre-titre">
+      <section
+        className="acc-section acc-section-suite"
+        id="newsletter"
+        aria-labelledby="res-lettre-titre"
+      >
         <div className="acc-w">
           <div className="res-lettre" data-reveal="">
             <div>

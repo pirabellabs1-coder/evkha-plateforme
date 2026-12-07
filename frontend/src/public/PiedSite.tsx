@@ -16,6 +16,7 @@
  * suivre de sa fin dorée (`.acc-fin`, `Site.css`).
  */
 import { NAVIGATION, PIED } from "./contenuSite";
+import { PictogrammeReseau } from "./PictogrammeReseau";
 
 /** Lue une fois au chargement du module : un rendu ne doit pas dépendre de
  *  l'horloge. */
@@ -53,6 +54,9 @@ export function PiedSite({ inerte }: { inerte: boolean }) {
             })}
           </ul>
         </nav>
+        <p className="acc-pied-newsletter">
+          <a href={PIED.newsletter.lien}>{PIED.newsletter.libelle}</a>
+        </p>
         <div className="acc-pied-bas">
           <div className="acc-pied-identite">
             <span>{PIED.signature}</span>
@@ -62,7 +66,8 @@ export function PiedSite({ inerte }: { inerte: boolean }) {
           </div>
           <nav aria-label={PIED.reseauxTitre}>
             {PIED.reseaux.map((reseau) => (
-              <a key={reseau.lien} href={reseau.lien} rel="noopener">
+              <a key={reseau.lien} className="acc-reseau" href={reseau.lien} rel="noopener">
+                <PictogrammeReseau nom={reseau.libelle} />
                 {reseau.libelle}
               </a>
             ))}

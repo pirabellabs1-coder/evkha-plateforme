@@ -178,6 +178,7 @@ const PAGES_DE_L_ENTREE = [
   "public/Accueil.tsx",
   "public/EnTeteSite.tsx",
   "public/FormulaireAudience.tsx",
+  "public/PictogrammeReseau.tsx",
   "public/PiecesSite.tsx",
   "public/PiedSite.tsx",
 ];

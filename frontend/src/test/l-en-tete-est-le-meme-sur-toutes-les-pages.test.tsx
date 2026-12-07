@@ -781,6 +781,7 @@ describe("l'en-tête est le même sur toutes les pages refondues", () => {
         ]);
         expect(ici.pied).toEqual([
           ...NAVIGATION.flatMap((rubrique) => rubrique.liens.map((lien) => ({ texte: lien.libelle, href: lien.lien }))),
+          { texte: PIED.newsletter.libelle, href: PIED.newsletter.lien },
           ...PIED.reseaux.map((lien) => ({ texte: lien.libelle, href: lien.lien })),
           ...PIED.liens.map((lien) => ({ texte: lien.libelle, href: lien.lien })),
         ]);
@@ -1073,6 +1074,7 @@ describe("l'en-tête est le même sur toutes les pages refondues", () => {
   it("le pied lit la même structure : une colonne par rubrique, puis les réseaux et les pages légales", () => {
     const attendus = [
       ...NAVIGATION.flatMap((rubrique) => rubrique.liens.map((lien) => ({ texte: lien.libelle, href: lien.lien }))),
+      { texte: PIED.newsletter.libelle, href: PIED.newsletter.lien },
       ...PIED.reseaux.map((lien) => ({ texte: lien.libelle, href: lien.lien })),
       ...PIED.liens.map((lien) => ({ texte: lien.libelle, href: lien.lien })),
     ];

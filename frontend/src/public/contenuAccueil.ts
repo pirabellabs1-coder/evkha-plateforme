@@ -291,7 +291,7 @@ export const COMMENT = {
 
 export const ATELIER = {
   surtitre: "Études & livrables",
-  titre: { avant: "Votre document,", fin: "à vos couleurs." },
+  titre: { avant: "Votre document,", fin: "à vos couleurs et à votre logo." },
   corps:
     "Vous répondez à un questionnaire de 15 à 20 minutes, vous recevez votre livrable par e-mail sous 24 heures ouvrées, en PDF et en Word. Essayez : choisissez un document et une couleur.",
   groupeDocuments: "Choisir un livrable",

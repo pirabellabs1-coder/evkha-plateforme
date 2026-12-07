@@ -60,6 +60,7 @@ import { texteDuFormulaire } from "./contenuAudience";
 import { ID_DU_CONTENU } from "./contenuSite";
 import { EnTeteSite } from "./EnTeteSite";
 import { FormulaireRessource } from "./FormulaireAudience";
+import { PictogrammeReseau } from "./PictogrammeReseau";
 import { Bouton } from "./PiecesSite";
 import { PiedSite } from "./PiedSite";
 import { useReveler } from "./reveler";
@@ -410,7 +411,8 @@ export function Contact() {
                 <ul className="res-reseaux">
                   {reseaux.map((reseau) => (
                     <li key={reseau.lien}>
-                      <a href={reseau.lien} rel="noopener">
+                      <a className="acc-reseau" href={reseau.lien} rel="noopener">
+                        <PictogrammeReseau nom={reseau.libelle} />
                         {reseau.libelle}
                       </a>
                     </li>

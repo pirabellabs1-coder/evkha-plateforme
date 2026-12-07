@@ -1171,6 +1171,31 @@ html:has(.acc) {
   text-decoration: underline;
 }
 
+.acc-pied .acc-pied-newsletter {
+  color: inherit;
+  margin: 0 0 20px;
+}
+
+.acc-pied-newsletter a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 20px;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.acc-reseau {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.acc-reseau-picto {
+  flex: none;
+}
+
 .acc-pied-identite {
   display: grid;
   gap: 4px;

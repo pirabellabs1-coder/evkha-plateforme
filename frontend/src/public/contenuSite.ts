@@ -442,6 +442,12 @@ export const PIED = {
   ],
   /** Les réseaux de la cliente : `RESEAUX_SOCIAUX`, plus haut. */
   reseauxTitre: "Réseaux sociaux",
+  /** L'inscription à la newsletter, sur toutes les pages : elle mène au
+   *  formulaire du blog (`Blog.tsx`, `id="newsletter"`). */
+  newsletter: {
+    libelle: "Inscrivez-vous à la newsletter EVKHA",
+    lien: `${CHEMINS.blog}#newsletter`,
+  },
   reseaux: RESEAUX_SOCIAUX,
 };
 
