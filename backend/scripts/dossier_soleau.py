@@ -252,11 +252,11 @@ def construire() -> None:
     composants.quatrieme_couverture(
         document, palette,
         mentions=[
-            "Dossier technique établi le 21 août 2026.",
+            "Dossier technique établi le 8 décembre 2026.",
             "EVKHA BUSINESS ET FORMATIONS.",
             "Pièce destinée au dépôt d'une enveloppe Soleau auprès de l'INPI.",
-            "Aucune clé d'API, aucun secret d'authentification et aucune donnée "
-            "personnelle de client ne figure dans ce dossier ni dans l'archive "
+            "Aucune clé d'API, aucun secret d'authentification et aucun document "
+            "remis à un client ne figure dans ce dossier ni dans l'archive "
             "qui l'accompagne.",
         ],
     )

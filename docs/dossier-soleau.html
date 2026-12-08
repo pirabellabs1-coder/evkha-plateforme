@@ -1,3 +1,6 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
 <title>Dossier technique EVKHA</title>
 <style>
   /* Charte relevee sur evkha.fr : jaune #F8C51C, noir, blanc dominant. */
@@ -204,11 +207,50 @@
   .sommaire ol { margin: 0; padding-left: 1.35rem; display: grid; gap: 0.42rem; font-size: 0.96rem; }
   @media (min-width: 50rem) { .sommaire ol { grid-template-columns: 1fr 1fr; column-gap: 2.5rem; } }
   .sommaire a { color: var(--encre); text-decoration: none; border-bottom: 2px solid var(--jaune); }
+
+  @page { size: A4; margin: 13mm 15mm 15mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt "Segoe UI", sans-serif; color: #5F5F63; } }
+  @media print {
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { font-size: 9.6pt; line-height: 1.42; padding: 0; }
+    .tete { margin: 0 0 1.6rem; padding: 2.2rem 2rem; }
+    .identite { margin-bottom: 1.6rem; }
+    .identite div { grid-template-columns: 11rem 1fr; }
+    .sommaire { break-inside: avoid; }
+    section { break-before: page; margin-bottom: 0; }
+    .intro { break-inside: avoid; margin-bottom: 1rem; }
+    h3 { margin-top: 1.1rem; }
+    figcaption { margin-top: 0.6rem; padding-top: 0.5rem; font-size: 0.9em; }
+    .intro { font-size: 1.05em; }
+    .glossaire { margin: 0.6rem 0; }
+    #lecture h3:has(+ .glossaire) { break-before: page; }
+    #export figure { margin: 0.6rem 0; padding: 0.6rem; }
+    .encadre, .clair { margin: 1.1rem 0; padding: 0.9rem 1.2rem; }
+    ul.puces li { margin-bottom: 0.4rem; }
+    #lecture { break-before: page; }
+    .num { display: block; width: fit-content; }
+    #code h3 + p { break-after: avoid; }
+    h2, h3, .num, .intro { break-after: avoid; }
+    figure, .encadre, .clair, pre, tr { break-inside: avoid; }
+    thead { display: table-header-group; }
+    figure { margin: 1.1rem 0; padding: 1rem; overflow: visible; }
+    figure svg { min-width: 0; max-height: 165mm; }
+    .cadre, pre { overflow: visible; }
+    pre { white-space: pre-wrap; font-size: 8.4pt; }
+    table { font-size: 9.2pt; }
+    th, td { padding: 0.45rem 0.6rem; overflow-wrap: break-word; }
+    th, #chronologie td:first-child, #chronologie td:nth-child(2) { white-space: nowrap; }
+    td code { overflow-wrap: anywhere; font-size: 0.8em; }
+    #donnees td code { white-space: nowrap; }
+    #workflows td:first-child { width: 43%; }
+    #moteur td:first-child { width: 34%; }
+    #export td code { font-size: 0.75em; }
+    .glossaire > div { grid-template-columns: 10rem 1fr; padding: 0.5rem 0; }
+  }
 </style>
 
 <header class="tete">
   <p class="surtitre">Dépôt d'enveloppe Soleau — INPI</p>
-  <h1>Pipeline automatisée EVKHA</h1>
+  <h1>Plateforme EVKHA</h1>
   <p>Dossier technique : architecture, développement et datation de la plateforme. Ce document porte exclusivement sur les éléments relevant du développement et de l'architecture technique.</p>
 </header>
 
@@ -216,22 +258,23 @@
 
 <dl class="identite">
   <div><dt>Titulaire</dt><dd>EVKHA BUSINESS ET FORMATIONS</dd></div>
-  <div><dt>Date de la version</dt><dd>21 août 2026</dd></div>
-  <div><dt>Référence de version</dt><dd>2c03f4d5e293e93535c8f65d860351cbbf1cf355</dd></div>
-  <div><dt>Archive figée</dt><dd>EVKHA-code-2c03f4d.zip — 6 991 950 octets</dd></div>
-  <div><dt>Empreinte SHA-256</dt><dd>52e37da62804e395af03a331f811750cd788a2238a5d9eb75b47e10608152891</dd></div>
+  <div><dt>Date de la version</dt><dd>8 décembre 2026</dd></div>
+  <div><dt>Référence de version</dt><dd>29fc3a48f61a85b50da331afb42d6bcb7e3e3c78</dd></div>
+  <div><dt>Archive figée</dt><dd>EVKHA-code-29fc3a4.zip — 7 147 540 octets</dd></div>
+  <div><dt>Empreinte SHA-256</dt><dd>981e40475abe645079128decbc35487cb3a470d929f6b00557d3d7e2f6a71e9e</dd></div>
   <div><dt>Premier commit</dt><dd>1er juin 2026</dd></div>
-  <div><dt>Commits à ce jour</dt><dd>390</dd></div>
+  <div><dt>Commits à ce jour</dt><dd>831</dd></div>
+  <div><dt>Version précédente du dossier</dt><dd>21 août 2026 (2c03f4d, 390 commits)</dd></div>
 </dl>
 
 <div class="encadre">
   <p class="etiquette">Confidentialité</p>
-  <p>Aucune clé d'API, aucun secret d'authentification et aucune donnée personnelle de client ne figure dans ce dossier ni dans l'archive déposée. Les secrets sont stockés hors dépôt, dans les variables d'environnement de l'hébergeur.</p>
+  <p>Aucune clé d'API et aucun secret d'authentification ne figure dans ce dossier ni dans l'archive déposée. L'archive ne contient ni base de données, ni document remis à un client. Certains commentaires du code citent le nom d'un dossier pour expliquer une correction. Les secrets sont stockés hors dépôt, dans les variables d'environnement de l'hébergeur.</p>
 </div>
 
 <nav class="sommaire" aria-label="Sommaire">
   <h2>Sommaire</h2>
-  <ol>
+  <ol start="0">
     <li><a href="#lecture">Comment lire ce dossier</a></li>
     <li><a href="#architecture">Architecture technique générale</a></li>
     <li><a href="#pipeline">Fonctionnement de la pipeline</a></li>
@@ -243,6 +286,9 @@
     <li><a href="#erreurs">Gestion des erreurs</a></li>
     <li><a href="#securite">Sécurité technique</a></li>
     <li><a href="#paiement">Paiement, abonnements et crédits</a></li>
+    <li><a href="#boutique-formations">Boutique et formations</a></li>
+    <li><a href="#newsletter">Audience et newsletter</a></li>
+    <li><a href="#prospection">Prospection assistée</a></li>
     <li><a href="#propre">Éléments propres et composants tiers</a></li>
     <li><a href="#code">Extraits de code</a></li>
     <li><a href="#chronologie">Chronologie du développement</a></li>
@@ -254,17 +300,28 @@
 <section id="lecture">
   <span class="num">00</span>
   <h2>Comment lire ce dossier</h2>
-  <p class="intro">Ce dossier décrit une chaîne logicielle qui produit automatiquement des documents d'analyse d'entreprise. Il est écrit pour être compris sans connaissance technique préalable.</p>
+  <p class="intro">Ce dossier décrit une plateforme qui produit automatiquement des documents d'analyse d'entreprise, les vend, les livre, diffuse des formations et anime la relation avec les clients et prospects. Il est écrit pour être compris sans connaissance technique préalable.</p>
 
   <h3>Ce que fait la plateforme, en une page</h3>
   <p>Un client décrit son projet en répondant à un questionnaire. À partir de ces réponses, la plateforme recherche des données de marché, les vérifie, rédige un document de plusieurs dizaines de pages, contrôle ce qu'elle a écrit, corrige ce qui doit l'être, met en forme le résultat et l'envoie au client. L'opération dure environ quarante minutes et ne demande aucune intervention humaine.</p>
   <p>Quatre types de documents sont produits aujourd'hui : étude de marché, étude de concurrence, business plan et stratégie business. Le système est conçu pour en accueillir d'autres sans être reconstruit.</p>
 
+  <h3>Ce qui a été développé depuis la version du 21 août 2026</h3>
+  <ul class="puces">
+    <li><b>Moteur de génération</b> — mémoire de l'étude, répartition des demandes du client entre les chapitres, lecture des documents déposés, reprise des chiffres d'une étude à l'autre, relecture du document final avant envoi.</li>
+    <li><b>Boutique</b> — études déjà rédigées, avec aperçu filigrané, vente en ligne et avis clients.</li>
+    <li><b>Formations</b> — programmes, vente en ligne, espace de l'élève, suivi de progression et émargement.</li>
+    <li><b>Site public</b> — l'ensemble du site evkha.fr, son blog et son référencement.</li>
+    <li><b>Espace client</b> — travail par client final et par projet, avec une marque propre à chaque client.</li>
+    <li><b>Newsletter et audience</b> — rédaction, programmation, automatisations, étiquettes et mesure des envois.</li>
+    <li><b>Prospection</b> — recherche et qualification de prospects, rédaction, validation, envoi et lecture des réponses.</li>
+  </ul>
+
   <h3>Trois principes qui structurent l'ensemble</h3>
   <ul class="puces">
     <li><b>Les chiffres viennent d'un endroit unique.</b> Avant d'écrire le moindre chapitre, la plateforme constitue un ensemble de données de référence — taille du marché, croissance, prix moyens, nombre d'acteurs. Chaque chapitre cite ensuite ces données au lieu d'en produire de nouvelles. C'est ce qui garantit qu'un même chiffre est identique du début à la fin du document.</li>
-    <li><b>Rien n'est inventé pour combler un vide.</b> Lorsqu'une donnée manque, le système le signale et adapte le document. Il ne remplace jamais une valeur absente par une valeur plausible.</li>
-    <li><b>Le document existe toujours.</b> Si une étape échoue, ce qui a déjà été produit est conservé, mis en forme et livré. Un chapitre manquant est signalé dans le sommaire plutôt que dissimulé.</li>
+    <li><b>Un vide ne se comble pas par une invention.</b> Lorsqu'une donnée de référence manque, la figure ou le passage concerné est adapté ou abandonné, et des contrôles recherchent les affirmations que le dossier ne justifie pas.</li>
+    <li><b>Le travail accompli est conservé.</b> Si une étape échoue, ce qui a déjà été produit est gardé ; une relance reprend là où la production s'est arrêtée.</li>
   </ul>
 
   <h3>Vocabulaire employé dans ce dossier</h3>
@@ -277,7 +334,7 @@
     <div><dt>Tâche asynchrone</dt><dd>Un traitement lancé en arrière-plan, qui se poursuit sans que l'utilisateur attende devant son écran.</dd></div>
     <div><dt>Webhook</dt><dd>Un message automatique envoyé par un service extérieur pour signaler un événement — par exemple qu'un paiement a été accepté.</dd></div>
     <div><dt>Idempotence</dt><dd>La propriété d'un traitement qui, exécuté deux fois, produit le même résultat qu'une seule fois. Elle évite les doubles débits et les doubles envois.</dd></div>
-    <div><dt>Conteneur</dt><dd>Un programme isolé qui tourne sur le serveur avec ses propres dépendances. La plateforme en compte sept.</dd></div>
+    <div><dt>Conteneur</dt><dd>Un programme isolé qui tourne sur le serveur avec ses propres dépendances. La plateforme en compte huit.</dd></div>
     <div><dt>Migration</dt><dd>Une modification datée de la structure de la base de données. Leur suite constitue l'historique du modèle de données.</dd></div>
     <div><dt>Commit</dt><dd>Un enregistrement daté d'un ensemble de modifications du code, identifié par une empreinte cryptographique.</dd></div>
     <div><dt>Empreinte SHA-256</dt><dd>Une signature numérique calculée sur un fichier. Deux fichiers identiques ont la même empreinte ; la moindre différence la change entièrement.</dd></div>
@@ -297,7 +354,7 @@
   <p class="intro">Une application Python/Django associée à une file de tâches asynchrones, déployée en conteneurs sur serveur dédié.</p>
 
   <figure>
-    <svg viewBox="0 0 640 400" role="img" aria-label="Sept conteneurs composent la plateforme : l'API, deux travailleurs, l'ordonnanceur, l'interface compilee, la base de donnees et le courtier de messages.">
+    <svg viewBox="0 0 640 400" role="img" aria-label="Huit conteneurs composent la plateforme : l'API, deux travailleurs, l'ordonnanceur, l'interface compilee, la base de donnees, le courtier de messages et la sauvegarde.">
       <text x="0" y="16" font-size="14" font-weight="700" fill="#B8890A">ENTRÉES</text>
       <rect x="0" y="28" width="150" height="106" rx="10" fill="#FDF6DF"/>
       <text x="14" y="52" font-size="13" fill="#000000">Navigateur client</text>
@@ -344,8 +401,12 @@
       <text x="565" y="218" font-size="13" text-anchor="middle" fill="#000000">factstore</text>
       <text x="565" y="234" font-size="11" text-anchor="middle" fill="#5F5F63">faits validés</text>
 
+      <rect x="490" y="252" width="150" height="46" rx="10" fill="#FFFFFF" stroke="#000000" stroke-width="1.5"/>
+      <text x="565" y="274" font-size="13" text-anchor="middle" fill="#000000">sauvegarde</text>
+      <text x="565" y="290" font-size="11" text-anchor="middle" fill="#5F5F63">copie quotidienne</text>
+
       <text x="0" y="340" font-size="14" font-weight="700" fill="#000000">SERVICES EXTERNES APPELÉS</text>
-      <text x="0" y="364" font-size="13" fill="#000000">Modèle de langage · Recherche web · Paiement · Envoi transactionnel</text>
+      <text x="0" y="364" font-size="13" fill="#000000">Modèle de langage · Recherche web · Paiement · Courriel</text>
       <text x="0" y="388" font-size="13" fill="#5F5F63">Chacun est appelé par un module dédié, jamais depuis plusieurs endroits.</text>
     </svg>
     <figcaption>Chaque conteneur porte une responsabilité distincte. Ils partagent la base de données et le courtier de messages.</figcaption>
@@ -362,18 +423,19 @@
         <tr><td><code>dashboard</code></td><td>Interfaces compilées</td><td>React 19, Vite, TypeScript</td></tr>
         <tr><td><code>postgres</code></td><td>Base de données relationnelle</td><td>PostgreSQL</td></tr>
         <tr><td><code>redis</code></td><td>Courtier de messages et cache</td><td>Redis</td></tr>
+        <tr><td><code>sauvegarde</code></td><td>Copie quotidienne de la base de données, un mois glissant</td><td>PostgreSQL (pg_dump)</td></tr>
       </tbody>
     </table>
   </div>
 
   <div class="clair">
     <p class="etiquette">En clair</p>
-    <p>La plateforme n'est pas un programme unique, mais sept programmes qui travaillent ensemble sur le même serveur. Cette séparation permet qu'une production longue n'empêche pas les autres opérations de se dérouler.</p>
-    <p>Le premier, <b>api</b>, répond aux navigateurs : c'est lui qui affiche les pages et enregistre les commandes. Les deuxième et troisième, les <b>travailleurs</b>, effectuent les tâches longues en arrière-plan — produire un document, l'assembler, l'envoyer. Le quatrième, <b>beat</b>, déclenche les opérations récurrentes à heure fixe. Les trois derniers stockent les données, les messages en attente et les fichiers produits.</p>
+    <p>La plateforme n'est pas un programme unique, mais huit programmes qui travaillent ensemble sur le même serveur. Cette séparation permet qu'une production longue n'empêche pas les autres opérations de se dérouler.</p>
+    <p>Le premier, <b>api</b>, répond aux navigateurs : c'est lui qui affiche les pages et enregistre les commandes. Les deuxième et troisième, les <b>travailleurs</b>, effectuent les tâches longues en arrière-plan — produire un document, l'assembler, l'envoyer. Le quatrième, <b>beat</b>, déclenche les opérations récurrentes à heure fixe. Les suivants servent les écrans, stockent les données et les messages en attente, et copient chaque jour la base de données.</p>
   </div>
 
   <h3>Hébergement</h3>
-  <p>Déploiement par Coolify sur serveur dédié. Terminaison TLS et routage par Traefik, certificats Let's Encrypt. L'API et les interfaces sont exposées sur deux sous-domaines distincts, paramétrés par variables d'environnement.</p>
+  <p>Déploiement par Coolify sur serveur dédié. Terminaison TLS et routage par Traefik, certificats Let's Encrypt. Le site public et les espaces sont servis sur <code>evkha.fr</code>, l'API sur un sous-domaine distinct.</p>
 
   <h3>Séparation des files de traitement</h3>
   <p>Les tâches de livraison sont routées vers une file distincte de celle des générations. Une génération dure environ quarante minutes et engage des appels facturés ; un assemblage dure une minute. La séparation évite qu'un document déjà payé attende derrière un document en cours de production.</p>
@@ -381,9 +443,10 @@
   <h3>Volumes persistants</h3>
   <ul class="puces">
     <li><code>pgdata</code> — la base de données.</li>
-    <li><code>redisdata</code> — la file de messages.</li>
+    <li><code>redisbroker</code> — la file de messages.</li>
     <li><code>media</code> — les livrables produits, Word et PDF.</li>
     <li><code>factstore</code> — la mémoire des faits validés, réutilisés d'une génération à l'autre.</li>
+    <li><code>sauvegardes</code> — les copies quotidiennes de la base de données.</li>
   </ul>
 </section>
 
@@ -391,7 +454,7 @@
 <section id="pipeline">
   <span class="num">02</span>
   <h2>Fonctionnement de la pipeline</h2>
-  <p class="intro">Dix étapes, de l'action de l'utilisateur à la livraison du document. Les étapes 3 à 9 s'exécutent sans intervention humaine.</p>
+  <p class="intro">Dix étapes, de l'action de l'utilisateur à la livraison du document. Les étapes 3 à 10 s'exécutent sans intervention humaine.</p>
 
   <figure>
     <svg viewBox="0 0 640 640" role="img" aria-label="Les dix etapes de la pipeline : saisie, commande, recherche, socle, verification, chapitres, correction QA, gate de livraison, assemblage, livraison.">
@@ -442,12 +505,12 @@
         <circle cx="30" cy="466" r="19" fill="#F8C51C"/>
         <text x="30" y="473" font-size="14" font-weight="700" text-anchor="middle" fill="#000000">8</text>
         <text x="66" y="462" font-size="15" font-weight="700" fill="#000000">Contrôle de livraison</text>
-        <text x="66" y="482" fill="#5F5F63">Une vingtaine de contrôles, régénération ciblée, contrôle rejoué</text>
+        <text x="66" y="482" fill="#5F5F63">Plus d'une vingtaine de contrôles, régénération ciblée, contrôle rejoué</text>
 
         <circle cx="30" cy="526" r="19" fill="#F8C51C"/>
         <text x="30" y="533" font-size="14" font-weight="700" text-anchor="middle" fill="#000000">9</text>
         <text x="66" y="522" font-size="15" font-weight="700" fill="#000000">Assemblage</text>
-        <text x="66" y="542" fill="#5F5F63">Rendu Word, figures, conversion PDF, contrôle de fidélité</text>
+        <text x="66" y="542" fill="#5F5F63">Rendu Word, figures, conversion PDF, relecture du document final</text>
 
         <circle cx="30" cy="586" r="19" fill="#F8C51C"/>
         <text x="30" y="593" font-size="14" font-weight="700" text-anchor="middle" fill="#000000">10</text>
@@ -457,13 +520,13 @@
 
       <rect x="440" y="150" width="200" height="200" rx="10" fill="#FDF6DF"/>
       <text x="540" y="178" font-size="13.5" text-anchor="middle" font-weight="700" fill="#000000">SANS INTERVENTION</text>
-      <text x="540" y="200" font-size="13" text-anchor="middle" fill="#000000">Étapes 3 à 9</text>
+      <text x="540" y="200" font-size="13" text-anchor="middle" fill="#000000">Étapes 3 à 10</text>
       <text x="540" y="230" font-size="13" text-anchor="middle" fill="#5F5F63">Durée moyenne</text>
       <text x="540" y="252" font-size="13" text-anchor="middle" fill="#5F5F63">environ 40 minutes</text>
-      <text x="540" y="282" font-size="13" text-anchor="middle" fill="#5F5F63">22 chapitres produits</text>
-      <text x="540" y="304" font-size="13" text-anchor="middle" fill="#5F5F63">et contrôlés</text>
+      <text x="540" y="282" font-size="13" text-anchor="middle" fill="#5F5F63">10 à 23 chapitres</text>
+      <text x="540" y="304" font-size="13" text-anchor="middle" fill="#5F5F63">selon le document</text>
     </svg>
-    <figcaption>Un dossier interrompu assemble ce qui a été produit. Un chapitre en échec n'empêche pas la livraison des autres, et le sommaire indique le chapitre absent.</figcaption>
+    <figcaption>Un dossier interrompu garde ce qui a été produit. Une relance reprend au premier chapitre manquant.</figcaption>
   </figure>
 
   <div class="clair">
@@ -484,8 +547,8 @@
         <tr><td>5. Vérification</td><td>Socle</td><td>Contrôles automatiques puis relecture par le modèle ; les données non confirmées sont déclassées</td><td>Socle vérifié</td></tr>
         <tr><td>6. Chapitres</td><td>Socle vérifié, brief, résumés précédents</td><td>Production séquentielle, chaque chapitre citant les identifiants du socle</td><td>Chapitres structurés</td></tr>
         <tr><td>7. Passe corrective</td><td>Chapitres</td><td>Corrections déterministes : ponctuation, unités, marqueurs internes</td><td>Chapitres corrigés</td></tr>
-        <tr><td>8. Contrôle de livraison</td><td>Chapitres corrigés</td><td>Une vingtaine de vérifications ; les chapitres en défaut sont régénérés puis recontrôlés</td><td>Verdict qualité</td></tr>
-        <tr><td>9. Assemblage</td><td>Chapitres validés, socle</td><td>Composition Word, tracé des figures, conversion PDF, contrôle de fidélité</td><td>Word et PDF</td></tr>
+        <tr><td>8. Contrôle de livraison</td><td>Chapitres corrigés</td><td>Plus d'une vingtaine de vérifications ; les chapitres en défaut sont régénérés puis recontrôlés</td><td>Verdict qualité</td></tr>
+        <tr><td>9. Assemblage</td><td>Chapitres validés, socle</td><td>Composition Word, tracé des figures, conversion PDF, relecture du document final et réécriture des chapitres en défaut</td><td>Word et PDF</td></tr>
         <tr><td>10. Livraison</td><td>Fichiers produits</td><td>Envoi de l'e-mail, dépôt dans l'espace client, lien signé</td><td>Document remis</td></tr>
       </tbody>
     </table>
@@ -493,14 +556,14 @@
 
   <h3>Ce qui se passe en cas d'interruption</h3>
   <p>La production est <b>reprenable</b>. Si elle s'arrête à l'étape 6 après quinze chapitres, une relance repart du seizième : les quinze premiers sont conservés et ne sont pas produits une seconde fois. Le débit de crédits porte une clé d'identification stable, ce qui garantit qu'une relance ne débite jamais à nouveau.</p>
-  <p>Si l'arrêt est définitif, le document est tout de même assemblé avec les chapitres disponibles. Le sommaire indique alors explicitement les chapitres absents, plutôt que de laisser un trou dans la numérotation.</p>
+  <p>Si l'arrêt est définitif, l'administration peut assembler le document avec les chapitres disponibles, sans l'envoyer.</p>
 </section>
 
 <!-- ═══ 03 ═══════════════════════════════════════════════════════ -->
 <section id="workflows">
   <span class="num">03</span>
   <h2>Workflows et automatisations</h2>
-  <p class="intro">Treize tâches asynchrones nommées, déclenchées par événement ou par l'ordonnanceur.</p>
+  <p class="intro">Vingt et une tâches asynchrones nommées, déclenchées par événement ou par l'ordonnanceur.</p>
 
   <div class="cadre">
     <table>
@@ -518,6 +581,14 @@
         <tr><td><code>integrations.process_webhook_event</code></td><td>Webhook entrant</td><td>Traitement idempotent</td></tr>
         <tr><td><code>customers.refresh_monthly_credits</code></td><td>Horaire</td><td>Crédits mensuels</td></tr>
         <tr><td><code>organisations.appliquer_echeances</code></td><td>Horaire</td><td>Dotation des abonnements</td></tr>
+        <tr><td><code>generation.controler_puis_livrer</code></td><td>Fin d'assemblage</td><td>Document relu, corrigé, puis livré</td></tr>
+        <tr><td><code>generation.livrer_les_dossiers_oublies</code></td><td>Toutes les 10 minutes</td><td>Livraison d'un document prêt resté en attente, incident ouvert</td></tr>
+        <tr><td><code>generation.reprendre_les_dossiers_en_attente</code></td><td>Toutes les 10 minutes</td><td>Remise en file d'un dossier dont la tâche s'est perdue</td></tr>
+        <tr><td><code>lettre.pomper</code></td><td>Chaque minute</td><td>Confirmations, newsletters programmées et messages automatiques</td></tr>
+        <tr><td><code>prospection.relever_la_boite</code></td><td>Toutes les 5 minutes</td><td>Réponses des prospects relevées, relances arrêtées</td></tr>
+        <tr><td><code>prospection.prospection_quotidienne</code></td><td>Horaire, si activée</td><td>Prospects et brouillons préparés, sans envoi</td></tr>
+        <tr><td><code>organisations.demander_les_avis</code></td><td>Horaire</td><td>Demande d'avis après un achat de boutique</td></tr>
+        <tr><td><code>monitoring.verifier_la_sauvegarde</code></td><td>Horaire</td><td>Incident si la copie du jour manque</td></tr>
         <tr><td><code>organisations.purger_les_pieces_jointes</code></td><td>Horaire</td><td>Purge des dépôts clients, rétention 12 mois</td></tr>
       </tbody>
     </table>
@@ -525,7 +596,7 @@
 
   <h3>Échanges de données</h3>
   <ul class="puces">
-    <li><b>Entrants</b> — webhooks de formulaire, de commande et de paiement. Chacun est authentifié par signature et traité de manière idempotente via un journal d'événements.</li>
+    <li><b>Entrants</b> — webhooks de formulaire, de commande et de paiement. Chacun est authentifié par signature ou secret partagé, et les événements reçus sont journalisés.</li>
     <li><b>Sortants</b> — appels au modèle de langage, à la recherche web, à l'API d'envoi transactionnel et à l'API de paiement.</li>
   </ul>
 
@@ -537,7 +608,7 @@
 <section id="donnees">
   <span class="num">04</span>
   <h2>Architecture des données</h2>
-  <p class="intro">Quinze applications, trente modèles persistants, soixante-deux migrations. Toute entité porte un identifiant unique et un horodatage de création et de modification.</p>
+  <p class="intro">Quatorze applications, soixante-trois modèles persistants, quatre-vingt-quinze migrations. Chaque entité porte un identifiant unique et un horodatage de création et de modification.</p>
 
   <figure>
     <svg viewBox="0 0 640 380" role="img" aria-label="Les domaines de donnees : clients et organisations, commandes, generation, documents, livraison, integrations et supervision.">
@@ -595,15 +666,19 @@
     <table>
       <thead><tr><th>Domaine</th><th>Entités principales</th></tr></thead>
       <tbody>
-        <tr><td><code>organisations</code></td><td>Organisation, MembreOrganisation, Formule, AbonnementOrganisation, PortefeuilleCredits, MouvementCredit, CompteClient, PieceJointe, JetonAcces, Encaissement, TentativePaiement</td></tr>
-        <tr><td><code>generation</code></td><td>GenerationJob, ChapterGeneration, SocleDonnees, CoherenceFact</td></tr>
+        <tr><td><code>organisations</code></td><td>Organisation, MembreOrganisation, Formule, AbonnementOrganisation, PortefeuilleCredits, MouvementCredit, CompteClient, PieceJointe, JetonAcces, Encaissement, TentativePaiement, ClientFinal, Projet, DemandeCommerciale, Signalement, Annonce</td></tr>
+        <tr><td><code>generation</code></td><td>GenerationJob, ChapterGeneration, SocleDonnees, CoherenceFact, DocumentClientLu</td></tr>
         <tr><td><code>orders</code>, <code>intake</code></td><td>Order, IntakeSubmission — commande et brief normalisé</td></tr>
-        <tr><td><code>catalog</code></td><td>Offer — catalogue et tarifs</td></tr>
+        <tr><td><code>catalog</code></td><td>Offer — catalogue et tarifs ; ProduitBoutique, AvisProduit, AchatProduit — boutique ; Formation, ModuleDeFormation, LeconDeFormation, AchatFormation, SuiviDeLecon, SeanceEnPresentiel, Emargement — formations</td></tr>
         <tr><td><code>customers</code></td><td>Customer, Subscription</td></tr>
         <tr><td><code>documents</code></td><td>DocumentArtifact — fichiers produits, état, expiration, empreinte</td></tr>
         <tr><td><code>delivery</code></td><td>DeliveryBatch, DeliveryEvent</td></tr>
         <tr><td><code>integrations</code></td><td>WebhookEvent, ExternalCredentialRef</td></tr>
         <tr><td><code>monitoring</code></td><td>OperationalIncident</td></tr>
+        <tr><td><code>audience</code></td><td>Contact, Tag, Demande, Opposition — adresses recueillies et consentements</td></tr>
+        <tr><td><code>lettre</code></td><td>Modele, Lettre, Automatisation, Etape, Envoi, Suivi — newsletter et mesure</td></tr>
+        <tr><td><code>prospection</code></td><td>Campagne, Prospect, Sequence, Message, Reponse, Evenement, AdresseInterdite, Conversation, ReglageAutomatisation</td></tr>
+        
       </tbody>
     </table>
   </div>
@@ -613,10 +688,14 @@
 <section id="interfaces">
   <span class="num">05</span>
   <h2>Interfaces développées</h2>
-  <p class="intro">Trois interfaces : les pages publiques, l'espace client et l'espace d'administration. Environ 14 100 lignes de TypeScript.</p>
+  <p class="intro">Trois interfaces : les pages publiques, l'espace client et l'espace d'administration. Environ 54 700 lignes de TypeScript, hors tests.</p>
 
   <h3>Pages publiques</h3>
   <ul class="puces">
+    <li>Le site evkha.fr : accueil, études, packs, formations, boîte à outils, blog, contact et pages légales.</li>
+    <li>Pages pré-rendues pour les moteurs de recherche : adresses canoniques, plan du site, données structurées.</li>
+    <li>Boutique : fiches d'études, aperçu filigrané, achat et téléchargement.</li>
+    <li>Ressources gratuites et inscription à la newsletter, avec double confirmation.</li>
     <li>Présentation des formules d'abonnement, tarifs lus de la base de données.</li>
     <li>Catalogue des livrables vendus à l'unité, avec leur tarif.</li>
     <li>Création de compte, connexion, définition et réinitialisation du mot de passe.</li>
@@ -632,6 +711,9 @@
     <li>Portefeuille de crédits : solde, mouvements, achat, souscription.</li>
     <li>Fiche de marque : logo, couleurs, mention de confidentialité appliqués aux documents.</li>
     <li>Gestion de l'équipe : invitations, rôles, révocation.</li>
+    <li>Fiches de clients finaux et de leurs projets : études pré-remplies, marque propre à chaque client.</li>
+    <li>Formations achetées : leçons, progression, durée d'accès. Achats de boutique.</li>
+    <li>Signalements adressés à l'équipe et annonces.</li>
   </ul>
 
   <h3>Espace d'administration</h3>
@@ -641,12 +723,11 @@
     <li>Incidents d'exploitation, avec sévérité et résolution.</li>
     <li>Suivi commercial : organisations, transactions, paniers abandonnés, demandes entrantes, dotation manuelle de crédits.</li>
     <li>Supervision de la production : synthèse, évolution mensuelle, couverture des demandes client.</li>
+    <li>Boutique et formations : fiches, programmes, ventes, suivi des élèves, émargement.</li>
+    <li>Audience et newsletter : contacts, étiquettes, rédaction, programmation, statistiques.</li>
+    <li>Prospection : campagnes, prospects, file de validation, réponses, métriques, assistant.</li>
   </ul>
 
-  <div class="encadre">
-    <p class="etiquette">Captures d'écran</p>
-    <p>Les captures des écrans en service peuvent être ajoutées à ce dossier avant le dépôt. Les pages publiques sont accessibles sans authentification ; les espaces client et administrateur nécessitent une session ouverte.</p>
-  </div>
 </section>
 
 <!-- ═══ 06 ═══════════════════════════════════════════════════════ -->
@@ -704,8 +785,24 @@
     contrediraient d'une page à l'autre.</p>
   </div>
 
+  <h3>Les mécanismes ajoutés depuis août 2026</h3>
+  <div class="cadre">
+    <table>
+      <thead><tr><th>Mécanisme</th><th>Ce qu'il fait</th></tr></thead>
+      <tbody>
+        <tr><td>Mémoire de l'étude<br><code>generation/memoire</code></td><td>Réunit les faits, les décisions et les repères chiffrés du dossier, pour qu'un chapitre ne recalcule pas autrement ce qu'un autre a déjà établi.</td></tr>
+        <tr><td>Répartition des demandes<br><code>generation/repartition.py</code></td><td>Chaque demande formulée par le client est confiée à un chapitre, qui en a la charge.</td></tr>
+        <tr><td>Lecture des documents du client<br><code>generation/documents_client.py</code></td><td>Les fichiers déposés avec la commande sont lus et transmis à la rédaction.</td></tr>
+        <tr><td>Héritage des chiffres<br><code>generation/socle/heritage.py</code></td><td>Une étude reprend les chiffres déjà établis pour le même projet dans un document précédent.</td></tr>
+        <tr><td>Faits à vérifier<br><code>generation/faits_a_verifier.py</code></td><td>Recherche les noms et les affirmations que le dossier du client ne contient pas.</td></tr>
+        <tr><td>Relecture du texte final<br><code>generation/relecture</code></td><td>Contrôle les unités, périodes, formules, comptages, tableaux, sources et la mise en page.</td></tr>
+        <tr><td>Contrôle final<br><code>generation/controle_final.py</code></td><td>Relit le document assemblé, fait corriger les chapitres en défaut et le recompose avant l'envoi.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
   <h3>Les figures</h3>
-  <p>Quinze types sont implémentés : barres, barres horizontales, barres groupées, barres empilées, courbes, aires, camembert, anneau, entonnoir, jauges, radar, matrice de positionnement, chronologie, cascade, carte de chaleur. Chacun dispose de son résolveur de données et de ses règles de refus.</p>
+  <p>Quinze types sont implémentés : barres, barres horizontales, barres groupées, barres empilées, courbes, aires, camembert, anneau, entonnoir, jauges, radar, matrice de positionnement, chronologie, pyramide des âges, carte de chaleur. Chacun dispose de son résolveur de données et de ses règles de refus.</p>
   <p>Si le socle ne peut pas alimenter le type demandé, la figure est convertie vers un type compatible ou abandonnée, avec le motif enregistré. Aucune valeur n'est produite pour les besoins d'un graphique.</p>
 
   <h3>Exports</h3>
@@ -735,7 +832,7 @@
 
       <rect x="0" y="104" width="180" height="56" rx="10" fill="#FDF6DF"/>
       <text x="90" y="128" font-size="13" text-anchor="middle" font-weight="700" fill="#000000">prompt_library.py</text>
-      <text x="90" y="148" font-size="12" text-anchor="middle" fill="#5F5F63">3 032 lignes</text>
+      <text x="90" y="148" font-size="12" text-anchor="middle" fill="#5F5F63">3 094 lignes</text>
       <line x1="180" y1="132" x2="228" y2="132" stroke="#000000" stroke-width="1.5" marker-end="url(#pr1)"/>
       <rect x="236" y="104" width="200" height="56" rx="10" fill="#F8C51C"/>
       <text x="336" y="136" font-size="14" text-anchor="middle" font-weight="700" fill="#000000">Passe 3 — chapitres</text>
@@ -761,8 +858,8 @@
     <table>
       <thead><tr><th>Emplacement</th><th>Contenu</th><th>Volume</th></tr></thead>
       <tbody>
-        <tr><td><code>generation/prompt_library.py</code></td><td>Instruction éditoriale de chaque chapitre, par type de livrable</td><td>3 032 lignes</td></tr>
-        <tr><td><code>generation/prompts.py</code></td><td>Prompt système, charte de voix, règles de sourçage et d'écriture des nombres</td><td>—</td></tr>
+        <tr><td><code>generation/prompt_library.py</code></td><td>Instruction éditoriale de chaque chapitre, par type de livrable</td><td>3 094 lignes</td></tr>
+        <tr><td><code>generation/prompts.py</code></td><td>Prompt système, charte de voix, règles de sourçage et d'écriture des nombres</td><td>841 lignes</td></tr>
         <tr><td><code>generation/socle/prompt.py</code></td><td>Prompt des passes 1 et 2, référentiel des données attendues</td><td>—</td></tr>
         <tr><td><code>generation/modele/</code></td><td>Consignes de conformité et arbitrage des écarts de forme</td><td>—</td></tr>
         <tr><td><code>prompts/</code></td><td>Fichiers de prompts externalisés, chargés au démarrage</td><td>—</td></tr>
@@ -785,13 +882,15 @@
       <thead><tr><th>Situation</th><th>Traitement</th></tr></thead>
       <tbody>
         <tr><td>Échec d'appel au modèle</td><td>Reprises temporisées et bornées. Au-delà, le chapitre est marqué et le dossier se poursuit.</td></tr>
-        <tr><td>Plafond de dépense atteint</td><td>Arrêt avant tout nouvel appel. Le document est assemblé et livré en l'état.</td></tr>
+        <tr><td>Plafond de dépense atteint</td><td>Arrêt avant tout nouvel appel. Les chapitres produits sont conservés ; le dossier peut être relancé.</td></tr>
         <tr><td>Crédits insuffisants</td><td>Refus au lancement, avant le premier appel facturé. Aucun débit.</td></tr>
         <tr><td>Génération interrompue</td><td>Détectée sur l'absence de progression. Relance sans repayer les chapitres déjà écrits.</td></tr>
         <tr><td>Dossier figé</td><td>Tâche horaire de reprise, incident de sévérité haute ouvert.</td></tr>
         <tr><td>Donnée manquante au socle</td><td>Figure ou chapitre abandonné avec son motif. Aucune valeur de remplacement.</td></tr>
         <tr><td>Échec d'assemblage ou d'envoi</td><td>Lot marqué en échec et incident ouvert, dans une transaction séparée.</td></tr>
         <tr><td>Paiement refusé</td><td>Incident ouvert, accès maintenu. La décision du prestataire fait foi.</td></tr>
+        <tr><td>Paiement remboursé ou contesté</td><td>Incident ouvert. Aucun accès n'est retiré automatiquement.</td></tr>
+        <tr><td>Sauvegarde manquante</td><td>Incident ouvert, clos au retour de la copie.</td></tr>
         <tr><td>Webhook rejoué</td><td>Traitement idempotent. Un même événement ne produit pas deux effets.</td></tr>
       </tbody>
     </table>
@@ -802,13 +901,13 @@
     <p>Une panne ne fait jamais perdre le travail déjà accompli. Si le service
     d'intelligence artificielle ne répond pas, la plateforme réessaie ; si elle n'y
     parvient pas, elle poursuit sans ce chapitre et le signale. Si le budget prévu
-    pour un dossier est atteint, elle s'arrête et livre ce qui existe.</p>
+    pour un dossier est atteint, elle s'arrête et conserve ce qui existe.</p>
     <p>Chaque incident est enregistré avec sa gravité et son contexte, et reste
     consultable depuis l'administration.</p>
   </div>
 
   <h3>Contrôles sur le document livré</h3>
-  <p>Une vingtaine de contrôles déterministes s'exécutent sur le document tel qu'il sera lu :</p>
+  <p>Plus d'une vingtaine de contrôles déterministes s'exécutent sur le document tel qu'il sera lu :</p>
   <ul class="puces">
     <li>Cohérence des chiffres avec le brief client.</li>
     <li>Présence de marqueurs internes, troncature de chapitre.</li>
@@ -860,7 +959,7 @@
       <text x="348" y="246" font-size="13" fill="#000000">Analyse automatique anti-fuite et</text>
       <text x="348" y="264" font-size="13" fill="#000000">crochets de pré-commit</text>
     </svg>
-    <figcaption>Les webhooks entrants sont vérifiés par signature pour chacun des trois fournisseurs.</figcaption>
+    <figcaption>Les événements de paiement et de courriel sont authentifiés par la signature du prestataire.</figcaption>
   </figure>
 
   <div class="clair">
@@ -879,6 +978,8 @@
     <li>Les livrables expirent selon une durée paramétrée par offre.</li>
     <li>Les fichiers déposés par les clients sont purgés après douze mois.</li>
     <li>Volumes persistants distincts pour la base de données, les livrables et la mémoire de faits.</li>
+    <li>La base de données est copiée chaque jour, et l'absence d'une copie ouvre un incident.</li>
+    <li>Une personne qui s'oppose aux messages n'est plus contactée : l'opposition suit son adresse.</li>
     <li>Les mots de passe sont stockés sous forme de condensat, jamais en clair.</li>
     <li>Les jetons de session sont conservés sous forme de condensat : une lecture de la base ne fournit aucun jeton utilisable.</li>
   </ul>
@@ -888,7 +989,7 @@
 <section id="paiement">
   <span class="num">10</span>
   <h2>Paiement, abonnements et crédits</h2>
-  <p class="intro">Deux modes de règlement coexistent : l'abonnement mensuel et l'achat à l'unité.</p>
+  <p class="intro">L'abonnement mensuel et l'achat à l'unité : étude sur mesure, étude de la boutique ou formation.</p>
 
   <figure>
     <svg viewBox="0 0 640 340" role="img" aria-label="Deux modes de reglement : l'abonnement mensuel qui dote des credits fongibles, et l'achat a l'unite qui verse un credit lie au livrable paye.">
@@ -958,15 +1059,92 @@
   </div>
 
   <h3>Webhooks de paiement</h3>
-  <p>Cinq événements sont traités, chacun avec sa signature vérifiée : session de paiement aboutie, échéance payée, prélèvement refusé, abonnement modifié, abonnement résilié. Chaque session ouverte est enregistrée, y compris lorsqu'elle est abandonnée.</p>
+  <p>Neuf événements sont traités, chacun avec sa signature vérifiée : session de paiement aboutie, paiement différé accepté ou refusé, échéance payée, prélèvement refusé, abonnement modifié ou résilié, paiement remboursé, paiement contesté. Chaque session ouverte est enregistrée, y compris lorsqu'elle est abandonnée.</p>
 
   <h3>Idempotence de la remise</h3>
   <p>La remise d'un achat à l'unité est appelée par deux chemins concurrents : le webhook du prestataire et la page de retour du navigateur, sans ordre garanti. Deux verrous indépendants empêchent un double crédit — la référence de session portée par le mouvement de crédit, et l'unicité de la référence de facture.</p>
 </section>
 
-<!-- ═══ 11 ═══════════════════════════════════════════════════════ -->
-<section id="propre">
+<!-- ═══ Modules ajoutés depuis août 2026 ═══ -->
+<section id="boutique-formations">
   <span class="num">11</span>
+  <h2>Boutique et formations</h2>
+  <p class="intro">Deux catalogues vendus en ligne : des études déjà rédigées et des programmes de formation.</p>
+
+  <div class="clair">
+    <p class="etiquette">En clair</p>
+    <p>La boutique vend des documents prêts à télécharger. Les formations donnent accès à des leçons, dont la plateforme suit la progression pour chaque élève.</p>
+  </div>
+
+  <h3>La boutique</h3>
+  <ul class="puces">
+    <li>Chaque étude a sa fiche, son prix, son aperçu et ses avis. Elle peut être retirée de la vente sans couper l'accès de ceux qui l'ont achetée.</li>
+    <li>L'aperçu montre les premières pages, marquées d'un filigrane qui en indique l'origine.</li>
+    <li>Le téléchargement passe par un lien signé. Deux jours après l'achat, un avis est demandé, une seule fois.</li>
+  </ul>
+
+  <h3>Les formations</h3>
+  <ul class="puces">
+    <li>Un programme se compose de modules et de leçons, ordonnés et modifiables depuis l'administration.</li>
+    <li>L'achat fige la durée d'accès. Une modification ultérieure de la fiche ne change pas un droit déjà payé.</li>
+    <li>Le suivi conserve les leçons ouvertes et terminées, la durée d'accès et l'émargement des séances en présentiel : ces éléments servent de preuve dans le cadre de la certification Qualiopi.</li>
+  </ul>
+</section>
+
+<section id="newsletter">
+  <span class="num">12</span>
+  <h2>Audience et newsletter</h2>
+  <p class="intro">Le recueil des adresses, leur consentement, l'envoi des newsletters et la mesure de leurs résultats.</p>
+
+  <figure>
+    <svg viewBox="0 0 640 100" role="img" aria-label="Parcours de la newsletter : inscription, confirmation, ciblage, envoi, mesure."><rect x="0" y="12" width="112" height="76" rx="10" fill="#F8C51C"/><text x="56" y="44" font-size="13" font-weight="700" text-anchor="middle" fill="#000000">Inscription</text><text x="56" y="66" font-size="11" text-anchor="middle" fill="#000000">site, import</text><polygon points="116,43 129,50 116,57" fill="#000000"/><rect x="132" y="12" width="112" height="76" rx="10" fill="#FDF6DF"/><text x="188" y="44" font-size="13" font-weight="700" text-anchor="middle" fill="#000000">Confirmation</text><text x="188" y="66" font-size="11" text-anchor="middle" fill="#000000">lien signé</text><polygon points="248,43 261,50 248,57" fill="#000000"/><rect x="264" y="12" width="112" height="76" rx="10" fill="#F8C51C"/><text x="320" y="44" font-size="13" font-weight="700" text-anchor="middle" fill="#000000">Ciblage</text><text x="320" y="66" font-size="11" text-anchor="middle" fill="#000000">étiquettes</text><polygon points="380,43 393,50 380,57" fill="#000000"/><rect x="396" y="12" width="112" height="76" rx="10" fill="#FDF6DF"/><text x="452" y="44" font-size="13" font-weight="700" text-anchor="middle" fill="#000000">Envoi</text><text x="452" y="66" font-size="11" text-anchor="middle" fill="#000000">programmé</text><polygon points="512,43 525,50 512,57" fill="#000000"/><rect x="528" y="12" width="112" height="76" rx="10" fill="#F8C51C"/><text x="584" y="44" font-size="13" font-weight="700" text-anchor="middle" fill="#000000">Mesure</text><text x="584" y="66" font-size="11" text-anchor="middle" fill="#000000">clics, sorties</text></svg>
+    <figcaption>L'inscription par le site n'est effective qu'après un clic dans le courriel de confirmation.</figcaption>
+  </figure>
+
+  <div class="clair">
+    <p class="etiquette">En clair</p>
+    <p>Une lettre s'écrit, se relit, se programme, puis part à tous les inscrits ou seulement à ceux qui portent une étiquette choisie. La plateforme indique ensuite qui a cliqué, sur quel lien, et qui s'est désinscrit.</p>
+  </div>
+
+  <h3>Les choix de conception</h3>
+  <ul class="puces">
+    <li><b>Une personne ne reçoit pas deux fois le même message.</b> Une contrainte de la base de données l'interdit, y compris après un redémarrage en plein envoi.</li>
+    <li><b>Le consentement est un fait daté.</b> Télécharger une ressource ne vaut pas inscription. Une personne désinscrite ne peut pas être réinscrite par un import.</li>
+    <li><b>L'envoi survit aux interruptions.</b> Un passage par minute reprend là où l'état en base s'est arrêté.</li>
+    <li><b>Les liens mesurés sont signés.</b> Ils ne mènent qu'à l'adresse que la lettre contenait.</li>
+    <li><b>Une adresse qui n'existe plus est écartée</b> dès que le prestataire le signale ; un signalement comme indésirable vaut désinscription.</li>
+  </ul>
+</section>
+
+<section id="prospection">
+  <span class="num">13</span>
+  <h2>Prospection assistée</h2>
+  <p class="intro">Des agents recherchent des prospects, préparent les messages et lisent les réponses. Une personne valide chaque envoi.</p>
+
+  <figure>
+    <svg viewBox="0 0 640 100" role="img" aria-label="Parcours de prospection : recherche, qualification, rédaction, validation, réponse."><rect x="0" y="12" width="112" height="76" rx="10" fill="#F8C51C"/><text x="56" y="44" font-size="13" font-weight="700" text-anchor="middle" fill="#000000">Recherche</text><text x="56" y="66" font-size="11" text-anchor="middle" fill="#000000">par campagne</text><polygon points="116,43 129,50 116,57" fill="#000000"/><rect x="132" y="12" width="112" height="76" rx="10" fill="#FDF6DF"/><text x="188" y="44" font-size="13" font-weight="700" text-anchor="middle" fill="#000000">Qualification</text><text x="188" y="66" font-size="11" text-anchor="middle" fill="#000000">note sur 100</text><polygon points="248,43 261,50 248,57" fill="#000000"/><rect x="264" y="12" width="112" height="76" rx="10" fill="#F8C51C"/><text x="320" y="44" font-size="13" font-weight="700" text-anchor="middle" fill="#000000">Rédaction</text><text x="320" y="66" font-size="11" text-anchor="middle" fill="#000000">brouillons</text><polygon points="380,43 393,50 380,57" fill="#000000"/><rect x="396" y="12" width="112" height="76" rx="10" fill="#FDF6DF"/><text x="452" y="44" font-size="13" font-weight="700" text-anchor="middle" fill="#000000">Validation</text><text x="452" y="66" font-size="11" text-anchor="middle" fill="#000000">humaine</text><polygon points="512,43 525,50 512,57" fill="#000000"/><rect x="528" y="12" width="112" height="76" rx="10" fill="#F8C51C"/><text x="584" y="44" font-size="13" font-weight="700" text-anchor="middle" fill="#000000">Réponse</text><text x="584" y="66" font-size="11" text-anchor="middle" fill="#000000">suite proposée</text></svg>
+    <figcaption>Aucun message ne part sans validation humaine.</figcaption>
+  </figure>
+
+  <div class="clair">
+    <p class="etiquette">En clair</p>
+    <p>La plateforme fait le travail préparatoire : trouver les entreprises, juger si elles correspondent, écrire un premier message et ses relances. La gérante relit et décide de l'envoi. Quand quelqu'un répond, les relances s'arrêtent et une réponse lui est proposée.</p>
+  </div>
+
+  <h3>Les choix de conception</h3>
+  <ul class="puces">
+    <li><b>Un seul chemin d'envoi.</b> Il refuse tout message non validé, annulé, déjà parti ou destiné à une personne qui s'est opposée.</li>
+    <li><b>L'ordre de la séquence est respecté.</b> Une relance ne devient disponible qu'après l'envoi de l'étape précédente et l'écoulement de son délai.</li>
+    <li><b>L'opposition suit l'adresse, pas la fiche.</b> Elle vaut pour toutes les campagnes, y compris celles créées ensuite.</li>
+    <li><b>Une réponse arrête les relances</b> de toutes les fiches à cette adresse. Les réponses automatiques et les expéditeurs signalés comme usurpés n'ont pas cet effet.</li>
+    <li><b>Une réponse proposée ne contient que du texte</b> : ni lien, ni image. Ce que la gérante relit est ce qui part.</li>
+  </ul>
+  <p>La relève automatique des réponses est développée ; elle s'active en renseignant l'adresse dédiée dans la configuration du serveur.</p>
+</section>
+
+<!-- ═══ 11 ═══ -->
+<section id="propre">
+  <span class="num">14</span>
   <h2>Éléments propres et composants tiers</h2>
   <p class="intro">Distinction entre ce qui a été développé spécifiquement pour EVKHA et les briques réutilisées.</p>
 
@@ -976,7 +1154,7 @@
       <tbody>
         <tr><td>Socle de données typé, référentiel par livrable, vérification et déclassement</td><td>Développé pour EVKHA</td></tr>
         <tr><td>Moteur de chapitres structurés, contrats de sortie, contrôles inter-blocs</td><td>Développé pour EVKHA</td></tr>
-        <tr><td>Contrôle de livraison et sa vingtaine de vérifications déterministes</td><td>Développé pour EVKHA</td></tr>
+        <tr><td>Contrôle de livraison et ses vérifications déterministes</td><td>Développé pour EVKHA</td></tr>
         <tr><td>Boucle de correction bornée par budget et par effet mesuré</td><td>Développé pour EVKHA</td></tr>
         <tr><td>Résolveur de figures depuis le socle, quinze types, règles de conversion</td><td>Développé pour EVKHA</td></tr>
         <tr><td>Composition Word programmatique et charte typographique</td><td>Développé pour EVKHA</td></tr>
@@ -985,6 +1163,13 @@
         <tr><td>Crédit lié au livrable payé, droit calculé par soustraction</td><td>Développé pour EVKHA</td></tr>
         <tr><td>Espace client marque blanche, clients finaux, jetons d'accès</td><td>Développé pour EVKHA</td></tr>
         <tr><td>Répétition à blanc : rejeu complet de la chaîne sans appel facturé</td><td>Développé pour EVKHA</td></tr>
+        <tr><td>Mémoire de l'étude, répartition des demandes, héritage des chiffres par projet</td><td>Développé pour EVKHA</td></tr>
+        <tr><td>Relecture du document final et réécriture ciblée avant envoi</td><td>Développé pour EVKHA</td></tr>
+        <tr><td>Boutique d'études, aperçu filigrané, avis clients</td><td>Développé pour EVKHA</td></tr>
+        <tr><td>Formations : vente, espace de l'élève, suivi et émargement</td><td>Développé pour EVKHA</td></tr>
+        <tr><td>Newsletter : consentement, envoi reprenable, automatisations, étiquettes, mesure signée</td><td>Développé pour EVKHA</td></tr>
+        <tr><td>Prospection : agents, séquence ordonnée, validation humaine, relève des réponses</td><td>Développé pour EVKHA</td></tr>
+        <tr><td>Site public evkha.fr, blog, pré-rendu et référencement</td><td>Développé pour EVKHA</td></tr>
         <tr><td>Django, Celery, PostgreSQL, Redis, Gunicorn</td><td>Brique tierce</td></tr>
         <tr><td>python-docx, matplotlib, WeasyPrint, LibreOffice, pypdf, BeautifulSoup</td><td>Brique tierce</td></tr>
         <tr><td>React, Vite, TanStack Router et Query, Radix Themes</td><td>Brique tierce</td></tr>
@@ -997,9 +1182,9 @@
 
 <!-- ═══ 12 ═══════════════════════════════════════════════════════ -->
 <section id="code">
-  <span class="num">12</span>
+  <span class="num">15</span>
   <h2>Extraits de code</h2>
-  <p class="intro">Six extraits matérialisant les décisions d'ingénierie propres à la plateforme.</p>
+  <p class="intro">Huit extraits matérialisant les décisions d'ingénierie propres à la plateforme.</p>
 
   <div class="clair">
     <p class="etiquette">Comment lire ces extraits</p>
@@ -1008,52 +1193,56 @@
     nécessaire de savoir lire du code pour comprendre ce que la règle décide.</p>
   </div>
 
-  <h3>12.1 — Plafond de dépense appliqué avant tout nouvel appel</h3>
+  <h3>15.1 — Plafond de dépense appliqué avant tout nouvel appel</h3>
   <p>Chaque dossier dispose d'un budget maximal d'appels au modèle de langage.
   Cette fonction retient le plus contraignant des deux plafonds applicables — celui
   du dossier ou celui du type de document — et l'applique avant chaque nouvel
   appel, jamais après.</p>
-<pre>def plafond_de_depense(job: GenerationJob) -&gt; Decimal:
-    """Le plus contraignant : le rythme du job, ou le plafond du livrable."""
-    surcharge = str(getattr(settings, "EVKHA_PLAFOND_DEPENSE_EUR", "") or "").strip()
-    if surcharge:
-        return min(job.budget_eur, Decimal(surcharge))
-    absolu = PLAFOND_PAR_LIVRABLE.get(str(job.deliverable_type), PLAFOND_REPLI_EUR)
-    return min(job.budget_eur, absolu)</pre>
+<pre>surcharge = str(getattr(settings, "EVKHA_PLAFOND_DEPENSE_EUR", "") or "").strip()
+if surcharge:
+    return min(job.budget_eur, Decimal(surcharge))
+absolu = PLAFOND_PAR_LIVRABLE.get(str(job.deliverable_type), PLAFOND_REPLI_EUR)
+return min(job.budget_eur, absolu)</pre>
 
-  <h3>12.2 — Une figure n'est pas complétée par une valeur de remplacement</h3>
+  <h3>15.2 — Une figure n'est pas complétée par une valeur de remplacement</h3>
   <p>Un graphique en camembert représente la répartition d'un tout : ses parts
   doivent totaliser cent pour cent. Lorsque ce n'est pas le cas, le système ne
   comble pas l'écart. Il convertit le graphique vers un type qui ne fait pas cette
   promesse, ou l'abandonne en enregistrant le motif.</p>
-<pre>if type_demande in ("camembert", "anneau"):
-    if any(valeur &lt; 0 for valeur in valeurs):
-        return Resolution(motif="valeur negative : une part d'un tout "
-                                "ne peut pas etre negative")
-    somme = sum(valeurs)
-    if (familles == {FamilleUnite.POURCENTAGE}
-            and abs(somme - 100.0) &gt; _TOLERANCE_PARTS_POURCENT):
-        # Les chiffres sont exacts, c'est la FORME qui ne convient pas :
-        # on convertit vers un type compatible plutot que d'abandonner.
-        return Resolution("barres", {...}, converti=True)</pre>
+<pre>somme = sum(valeurs)
+if (
+    familles == {FamilleUnite.POURCENTAGE}
+    and abs(somme - 100.0) &gt; _TOLERANCE_PARTS_POURCENT
+):
+    # Reconversion honnête plutôt qu'abandon : les chiffres sont bons,
+    # c'est la FORME qui ment. Deux indicateurs sans rapport font des
+    # barres parfaitement lisibles — et la cliente y lira 45 % et 65 %,
+    # les valeurs de son dossier, au lieu de 41 % et 59 %.
+    return _en_barres(
+        socle, identifiants,
+        f"ces {len(valeurs)} pourcentages font {nombre_francais(somme)} % et non "
+        "100 % : ce ne sont pas les parts d'un même tout — rendu en "
+        "barres, qui les montre à leur vraie valeur",
+    )</pre>
 
-  <h3>12.3 — Détection d'un chapitre produit sans accents</h3>
+  <h3>15.3 — Détection d'un chapitre produit sans accents</h3>
   <p>Il arrive qu'un chapitre soit rédigé sans accents alors que le reste du
   document en comporte. Le contrôle compare le chapitre au vocabulaire employé
   ailleurs dans le même document, et le signale au-delà d'un seuil de mots
   concernés.</p>
-<pre>accentues = {
-    cle for cle, vues in formes.items()
-    if any(_sans_accents(m) != m.casefold() and _accent_interne(m) for m in vues)
-}
-for section in sections:
-    nus = sorted({mot for mot in _MOT.findall(corps)
-                  if _sans_accents(mot) == mot.casefold()
-                  and _sans_accents(mot) in accentues})
-    if len(nus) &gt;= SEUIL_MOTS_DESACCENTUES:
-        trouves.append(ChapitreDesaccentue(...))</pre>
+<pre>nus = sorted({
+    mot for mot in _MOT.findall(corps)
+    if _sans_accents(mot) == mot.casefold()
+    and _sans_accents(mot) in accentues
+})
+if len(nus) &gt;= SEUIL_MOTS_DESACCENTUES:
+    trouves.append(ChapitreDesaccentue(
+        chapitre=getattr(section, "number", 0),
+        titre=titre,
+        mots=tuple(nus),
+    ))</pre>
 
-  <h3>12.4 — La boucle de correction mesure son effet et s'arrête</h3>
+  <h3>15.4 — La boucle de correction mesure son effet et s'arrête</h3>
   <p>Après chaque tour de correction, le système compare la liste des défauts
   avant et après. Si un tour n'en a résolu aucun, il s'arrête : insister
   consommerait du budget sans améliorer le document.</p>
@@ -1061,55 +1250,88 @@ for section in sections:
 report = _gate.run_delivery_gate(job)
 apres = {_signature(f) for f in report.failures}
 
-sourds |= vises &amp; apres      # motif vise et revenu identique
-if not avant - apres:        # la ronde n'a referme aucun motif
+# Ce qu'on a visé et qui est revenu mot pour mot ne se refermera pas :
+# on ne le repaie pas une troisième fois.
+sourds |= vises &amp; apres
+if not avant - apres:
+    # La ronde n'a fermé AUCUN motif. Les suivantes referaient le même
+    # geste sur le même texte, pour le même prix. On rend le rapport
+    # tel qu'il est : l'incident dira ce qui reste, et le document part
+    # — c'est la décision du 13/08/2026, elle n'a pas à être repayée.
+    _log.info(
+        "Job %s : ronde de correction %s sans effet (%s motif(s) "
+        "inchangé(s)) — les rondes restantes sont abandonnées.",
+        job.id, attempt, len(apres),
+    )
     break</pre>
 
-  <h3>12.5 — Un identifiant de figure est résolu contre le socle</h3>
+  <h3>15.5 — Un identifiant de figure est résolu contre le socle</h3>
   <p>Un graphique ne contient jamais de valeurs écrites en dur : il désigne des
   identifiants du socle. Si l'un d'eux est introuvable, la figure est abandonnée
   avec la liste des identifiants manquants, plutôt que tracée avec des données
   partielles.</p>
-<pre>def _resoudre_ids(socle, identifiants) -&gt; tuple[list[DonneeSocle], str]:
-    trouvees, manquantes = [], []
-    for identifiant in identifiants:
-        donnee = socle.donnee(identifiant)
-        if donnee is None:
-            manquantes.append(identifiant)
-        else:
-            trouvees.append(donnee)
-    if manquantes:
-        return [], "identifiants absents du socle : " + ", ".join(sorted(manquantes))
-    return trouvees, ""</pre>
+<pre>trouvees, manquantes = [], []
+for identifiant in identifiants:
+    donnee = socle.donnee(identifiant)
+    if donnee is None:
+        manquantes.append(identifiant)
+    else:
+        trouvees.append(donnee)
+if manquantes:
+    return [], (
+        "identifiants absents du socle : " + ", ".join(sorted(manquantes))
+    )
+return trouvees, ""</pre>
 
-  <h3>12.6 — Droit d'usage calculé par étude</h3>
+  <h3>15.6 — Droit d'usage calculé par étude</h3>
   <p>Pour un achat à l'unité, le droit restant se calcule en additionnant les
   lignes du journal des crédits rattachées à ce type de document. Les entrées sont
   positives, les consommations négatives : l'addition donne directement ce qui
   reste dû.</p>
-<pre>def droits_par_livrable(organisation: Organisation) -&gt; dict[str, int]:
-    """Ce qui reste du, etude par etude, pour un achat a l'unite.
+<pre>lignes = (
+    MouvementCredit.objects.filter(portefeuille__organisation=organisation)
+    .exclude(livrable="")
+    .values("livrable")
+    .annotate(reste=Sum("quantite"))
+)
+return {
+    str(ligne["livrable"]): int(ligne["reste"] or 0)
+    for ligne in lignes
+    if int(ligne["reste"] or 0) &gt; 0
+}</pre>
 
-    Entrees positives, debits negatifs : l'addition suffit. Un credit
-    d'abonnement ne porte aucun livrable et reste donc fongible.
-    """
-    lignes = (
-        MouvementCredit.objects.filter(portefeuille__organisation=organisation)
-        .exclude(livrable="")
-        .values("livrable")
-        .annotate(reste=Sum("quantite"))
-    )
-    return {
-        str(l["livrable"]): int(l["reste"] or 0)
-        for l in lignes if int(l["reste"] or 0) &gt; 0
-    }</pre>
+  <h3>15.7 — Un lien mesuré ne mène qu'à une adresse signée</h3>
+  <p>Chaque lien d'une newsletter passe par la plateforme, qui note le clic puis
+  redirige. La destination vient d'un jeton signé : personne ne peut se servir de
+  cette adresse pour envoyer un lecteur ailleurs.</p>
+<pre>charge = _lire(jeton, _SEL_CLIC)
+if charge is None:
+    return None
+url = charge.get("u")
+if not isinstance(url, str) or not suivable(url):
+    return None
+return charge["e"], url</pre>
+
+  <h3>15.8 — Une réponse arrête les relances de toutes les fiches</h3>
+  <p>Quand un prospect répond, la plateforme arrête les relances de toutes les
+  campagnes qui lui écrivent, sauf si le message est automatique ou si son
+  expéditeur est signalé comme usurpé.</p>
+<pre>if (
+    prospect is not None
+    and not courriel.automatique
+    and courriel.authentifie is not False
+):
+    # TOUTES les fiches à cette adresse : la personne a répondu,
+    # quelle que soit la campagne qui lui écrit encore.
+    for fiche in {prospect, *services._fiches_a_ces_adresses({courriel.expediteur})}:
+        arreter_la_sequence(fiche)</pre>
 </section>
 
 <!-- ═══ 13 ═══════════════════════════════════════════════════════ -->
 <section id="chronologie">
-  <span class="num">13</span>
+  <span class="num">16</span>
   <h2>Chronologie du développement</h2>
-  <p class="intro">Du premier commit le 1er juin 2026 à la version déposée le 21 août 2026.</p>
+  <p class="intro">Du premier commit, le 1er juin 2026, à la version déposée en décembre 2026.</p>
 
   <div class="cadre">
     <table>
@@ -1124,17 +1346,21 @@ if not avant - apres:        # la ronde n'a referme aucun motif
           <td>Business plan et stratégie business. Chaîne de rendu Word et PDF. Contrôles post-rendu. Livraison par e-mail. Espace d'administration.</td>
         </tr>
         <tr>
-          <td>Août 2026</td><td>205</td>
+          <td>Août 2026</td><td>216</td>
           <td>Socle de données typé et sa vérification. Moteur de chapitres structurés. Résolveur de figures. Espace client et portefeuille de crédits. Abonnements et paiements. Boucle de correction. Répétition à blanc. File de livraison dédiée. Contrôles de cohérence documentaire. Vente à l'unité de bout en bout : catalogue tarifé, paiement, création de compte par l'encaissement, pages publiques, rachat depuis l'espace, crédit lié au livrable payé.</td>
         </tr>
+        <tr><td>Septembre 2026</td><td>257</td><td>Lecture des documents déposés par le client. Contrôle final du document assemblé. Refonte du choix et de la réparation des figures. Mémoire de l'étude et décisions chiffrées. Relecture du texte final.</td></tr>
+        <tr><td>Octobre 2026</td><td>59</td><td>Prospection assistée : recherche, qualification, rédaction, validation. Langage simple et objet de chaque chiffre. Mise en page des tableaux.</td></tr>
+        <tr><td>Novembre 2026</td><td>108</td><td>Répartition des demandes du client entre les chapitres. Espace par client final et par projet. Nouveau site public et son référencement. Formations : vente, espace de l'élève, suivi. Audience et newsletter. Audit de sécurité et sauvegarde quotidienne.</td></tr>
+        <tr><td>Décembre 2026</td><td>6</td><td>Marque propre à chaque client. Étiquettes et statistiques de la newsletter. Boîte dédiée à la prospection et lecture des réponses.</td></tr>
       </tbody>
     </table>
   </div>
-  <p>L'historique complet, commit par commit, est conservé dans l'archive déposée.</p>
+  <p>Le journal complet des 831 commits (empreinte, date et objet) figure dans l'archive déposée, sous le nom <code>JOURNAL-DES-COMMITS.txt</code>.</p>
 </section>
 
 <section id="extension">
-  <span class="num">13b</span>
+  <span class="num">17</span>
   <h2>Extension &#224; de nouveaux livrables</h2>
   <p class="intro">La cha&#238;ne produit aujourd'hui quatre types de documents. Elle est con&#231;ue pour en accueillir d'autres sans modification de son architecture.</p>
 
@@ -1207,38 +1433,16 @@ if not avant - apres:        # la ronde n'a referme aucun motif
 
 <!-- ═══ 14 ═══════════════════════════════════════════════════════ -->
 <section id="export">
-  <span class="num">14</span>
+  <span class="num">18</span>
   <h2>Volumétrie et export figé</h2>
   <p class="intro">Mesure du développement réalisé et identification cryptographique de la version déposée.</p>
 
   <figure>
-    <svg viewBox="0 0 640 250" role="img" aria-label="Volumetrie du projet : 62 493 lignes de code applicatif, 52 695 lignes de tests, 14 114 lignes d'interface, 3 032 lignes de prompts, 62 migrations, 30 modeles, 390 commits.">
-      <g font-size="14">
-        <text x="0" y="30" font-weight="700" fill="#000000">Code applicatif Python</text>
-        <rect x="290" y="16" width="350" height="22" rx="11" fill="#EFEDE6"/>
-        <rect x="290" y="16" width="350" height="22" rx="11" fill="#F8C51C"/>
-        <text x="304" y="32" font-size="13" font-weight="700" fill="#000000">62 493 lignes</text>
-
-        <text x="0" y="76" font-weight="700" fill="#000000">Tests automatisés</text>
-        <rect x="290" y="62" width="350" height="22" rx="11" fill="#EFEDE6"/>
-        <rect x="290" y="62" width="295" height="22" rx="11" fill="#F8C51C"/>
-        <text x="304" y="78" font-size="13" font-weight="700" fill="#000000">52 695 lignes</text>
-
-        <text x="0" y="122" font-weight="700" fill="#000000">Interfaces TypeScript</text>
-        <rect x="290" y="108" width="350" height="22" rx="11" fill="#EFEDE6"/>
-        <rect x="290" y="108" width="79" height="22" rx="11" fill="#F8C51C"/>
-        <text x="383" y="124" font-size="13" font-weight="700" fill="#000000">14 114 lignes</text>
-
-        <text x="0" y="168" font-weight="700" fill="#000000">Bibliothèque de prompts</text>
-        <rect x="290" y="154" width="350" height="22" rx="11" fill="#EFEDE6"/>
-        <rect x="290" y="154" width="17" height="22" rx="11" fill="#F8C51C"/>
-        <text x="321" y="170" font-size="13" font-weight="700" fill="#000000">3 032 lignes</text>
-      </g>
-
-      <text x="0" y="214" font-size="14" font-weight="700" fill="#000000">62 migrations · 30 modèles persistants · 390 commits</text>
-      <text x="0" y="238" font-size="13" fill="#5F5F63">Mesure réalisée le 21 août 2026 sur la version déposée.</text>
+    <svg viewBox="0 0 640 250" role="img" aria-label="Volumetrie du projet"><g font-size="14"><text x="0" y="30" font-weight="700" fill="#000000">Code applicatif Python</text><rect x="290" y="16" width="350" height="22" rx="11" fill="#EFEDE6"/><rect x="290" y="16" width="308" height="22" rx="11" fill="#F8C51C"/><text x="304" y="32" font-size="13" font-weight="700" fill="#000000">118 202 lignes</text><text x="0" y="76" font-weight="700" fill="#000000">Tests automatisés</text><rect x="290" y="62" width="350" height="22" rx="11" fill="#EFEDE6"/><rect x="290" y="62" width="350" height="22" rx="11" fill="#F8C51C"/><text x="304" y="78" font-size="13" font-weight="700" fill="#000000">134 303 lignes</text><text x="0" y="122" font-weight="700" fill="#000000">Interfaces TypeScript</text><rect x="290" y="108" width="350" height="22" rx="11" fill="#EFEDE6"/><rect x="290" y="108" width="143" height="22" rx="11" fill="#F8C51C"/><text x="304" y="124" font-size="13" font-weight="700" fill="#000000">54 737 lignes</text><text x="0" y="168" font-weight="700" fill="#000000">Bibliothèque de prompts</text><rect x="290" y="154" width="350" height="22" rx="11" fill="#EFEDE6"/><rect x="290" y="154" width="22" height="22" rx="11" fill="#F8C51C"/><text x="326" y="170" font-size="13" font-weight="700" fill="#000000">3 094 lignes</text></g>
+      <text x="0" y="214" font-size="14" font-weight="700" fill="#000000">95 migrations · 63 modèles persistants · 831 commits</text>
+      <text x="0" y="238" font-size="13" fill="#5F5F63">Mesure réalisée le 8 décembre 2026 sur la version déposée.</text>
     </svg>
-    <figcaption>Les tests représentent 84 % du volume du code applicatif.</figcaption>
+    <figcaption>Les tests réunissent 109 115 lignes pour le serveur et 25 188 pour les interfaces. La bibliothèque de prompts est comprise dans le code applicatif.</figcaption>
   </figure>
 
   <h3>Export figé</h3>
@@ -1246,20 +1450,20 @@ if not avant - apres:        # la ronde n'a referme aucun motif
     <table>
       <thead><tr><th>Élément</th><th>Valeur</th></tr></thead>
       <tbody>
-        <tr><td>Archive</td><td><code>EVKHA-code-2c03f4d.zip</code></td></tr>
-        <tr><td>Taille</td><td>6 991 950 octets</td></tr>
-        <tr><td>Empreinte SHA-256</td><td><code>52e37da62804e395af03a331f811750cd788a2238a5d9eb75b47e10608152891</code></td></tr>
-        <tr><td>Référence de version</td><td><code>2c03f4d5e293e93535c8f65d860351cbbf1cf355</code></td></tr>
-        <tr><td>Date</td><td>21 août 2026</td></tr>
+        <tr><td>Archive</td><td><code>EVKHA-code-29fc3a4.zip</code></td></tr>
+        <tr><td>Taille</td><td>7 147 540 octets</td></tr>
+        <tr><td>Empreinte SHA-256</td><td><code>981e40475abe645079128decbc35487cb3a470d929f6b00557d3d7e2f6a71e9e</code></td></tr>
+        <tr><td>Référence de version</td><td><code>29fc3a48f61a85b50da331afb42d6bcb7e3e3c78</code></td></tr>
+        <tr><td>Date</td><td>8 décembre 2026</td></tr>
       </tbody>
     </table>
   </div>
 
-  <p>L'archive contient l'intégralité des fichiers techniques dans leur état du 21 août 2026, historique de développement compris, à l'exclusion de tout secret.</p>
+  <p>L'archive contient les fichiers techniques de la version <code>29fc3a4</code>, en service à la date de ce dossier, et le journal des commits. En sont exclus les secrets, les documents de référence et de clients, et le journal interne des productions.</p>
 
   <div class="encadre">
     <p class="etiquette">Datation</p>
-    <p>La référence de version est l'empreinte cryptographique du commit. Elle est calculée sur l'ensemble de l'arbre des fichiers et sur la chaîne des 390 commits qui le précèdent. La datation porte donc sur chaque étape depuis le 1er juin 2026, et non seulement sur l'état final.</p>
+    <p>La référence de version est l'empreinte cryptographique du commit. Elle est calculée sur l'ensemble de l'arbre des fichiers et sur la chaîne des 831 commits qui le précèdent. La date certaine est celle du dépôt à l'INPI ; les dates des étapes antérieures sont celles enregistrées par l'outil de développement.</p>
     <p>L'empreinte SHA-256 de l'archive permet de vérifier à tout moment qu'un exemplaire produit ultérieurement est bien celui qui a été déposé.</p>
   </div>
 </section>
