@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import secrets
 from typing import Any
 
+from django.conf import settings
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
@@ -415,6 +417,18 @@ def inscrire(request: HttpRequest) -> HttpResponse:
     )
 
 
+# Un identifiant de mesure GA4 : « G- » puis des capitales et des chiffres.
+# Tout autre valeur est tenue pour absente : elle finirait dans l'adresse d'un
+# script charge par chaque visiteur, et une faute de frappe dans Coolify ne
+# doit ni casser la page ni y injecter quoi que ce soit.
+_IDENTIFIANT_GA = re.compile(r"G-[A-Z0-9]{4,16}")
+
+
+def identifiant_de_mesure() -> str:
+    valeur = str(getattr(settings, "EVKHA_GA_ID", "") or "").strip()
+    return valeur if _IDENTIFIANT_GA.fullmatch(valeur) else ""
+
+
 @require_GET
 def reglages_publics(request: HttpRequest) -> HttpResponse:
     """Ce que l'interface publique doit savoir avant d'afficher quoi que ce soit.
@@ -432,6 +446,8 @@ def reglages_publics(request: HttpRequest) -> HttpResponse:
             "actif": google.configure(),
             "client_id": google.identifiant_client(),
         },
+        # Vide : le site ne mesure rien et n'affiche aucun bandeau.
+        "mesure": {"ga_id": identifiant_de_mesure()},
     })
 
 

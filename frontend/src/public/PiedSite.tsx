@@ -16,6 +16,7 @@
  * suivre de sa fin dorée (`.acc-fin`, `Site.css`).
  */
 import { NAVIGATION, PIED } from "./contenuSite";
+import { rouvrirLeChoix, useMesureAudience } from "./mesureAudience";
 import { PictogrammeReseau } from "./PictogrammeReseau";
 
 /** Lue une fois au chargement du module : un rendu ne doit pas dépendre de
@@ -25,6 +26,8 @@ const ANNEE = new Date().getFullYear();
 /** `inerte` : le menu plein écran est ouvert par-dessus. Le pied ne doit
  *  alors prendre ni le focus ni la voix d'un lecteur d'écran. */
 export function PiedSite({ inerte }: { inerte: boolean }) {
+  // « Gérer les cookies » n'existe que si le site mesure quelque chose.
+  const { identifiant } = useMesureAudience();
   return (
     <footer className="acc-pied" inert={inerte}>
       <div className="acc-w">
@@ -78,6 +81,11 @@ export function PiedSite({ inerte }: { inerte: boolean }) {
                 {lien.libelle}
               </a>
             ))}
+            {identifiant ? (
+              <button type="button" className="acc-pied-cookies" onClick={rouvrirLeChoix}>
+                {PIED.cookies}
+              </button>
+            ) : null}
           </nav>
         </div>
       </div>

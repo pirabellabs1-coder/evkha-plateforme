@@ -1171,6 +1171,21 @@ html:has(.acc) {
   text-decoration: underline;
 }
 
+/* « Gérer les cookies » : un bouton (il rouvre le bandeau, il ne mène nulle
+   part), habillé comme les liens légaux qui l'entourent. */
+.acc-pied-cookies {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.acc-pied-cookies:hover {
+  text-decoration: underline;
+}
+
 .acc-pied .acc-pied-newsletter {
   color: inherit;
   margin: 0 0 20px;

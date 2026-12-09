@@ -268,3 +268,28 @@ def test_sans_reglage_l_interface_sait_qu_elle_ne_doit_rien_afficher(
     charge = client.get("/api/public/reglages/").json()
     assert charge["google"]["actif"] is False
     assert charge["google"]["client_id"] == ""
+
+
+# ── La mesure d'audience (demande du 01/12/2026) ─────────────────────────────
+
+
+def test_sans_identifiant_de_mesure_le_site_ne_mesure_rien(client: Client, settings: Any) -> None:
+    settings.EVKHA_GA_ID = ""
+    assert client.get("/api/public/reglages/").json()["mesure"] == {"ga_id": ""}
+
+
+def test_l_identifiant_de_mesure_est_rendu_tel_quel(client: Client, settings: Any) -> None:
+    settings.EVKHA_GA_ID = " G-AB12CD34EF "
+    assert client.get("/api/public/reglages/").json()["mesure"]["ga_id"] == "G-AB12CD34EF"
+
+
+@pytest.mark.parametrize(
+    "valeur",
+    ["UA-1234567-1", "G-ab12", "G-AB12&callback=x", "G-AB12CD\"><script>", "AB12CD34"],
+)
+def test_un_identifiant_mal_forme_est_tenu_pour_absent(
+    client: Client, settings: Any, valeur: str
+) -> None:
+    """Il finirait dans l'adresse d'un script chargé par chaque visiteur."""
+    settings.EVKHA_GA_ID = valeur
+    assert client.get("/api/public/reglages/").json()["mesure"]["ga_id"] == ""

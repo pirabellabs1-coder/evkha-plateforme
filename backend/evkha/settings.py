@@ -598,6 +598,15 @@ EVKHA_USE_STUB_AI = env("EVKHA_USE_STUB_AI")
 # Vide = la connexion Google est desactivee, et le bouton ne s'affiche PAS.
 # Un bouton qui echoue faute de reglage est pire que pas de bouton.
 EVKHA_GOOGLE_CLIENT_ID = env("EVKHA_GOOGLE_CLIENT_ID", default="")
+
+# Identifiant de mesure Google Analytics 4 (« G-XXXXXXX »), demande de la
+# gerante du 01/12/2026. PUBLIC par construction, comme le precedent : la page
+# l'envoie a Google. Vide = aucune mesure, et aucun bandeau de consentement —
+# un bandeau qui demande l'accord pour un outil absent serait un mensonge.
+# Le site ne charge Google Analytics qu'APRES l'accord du visiteur
+# (`frontend/src/public/mesureAudience.ts`).
+EVKHA_GA_ID = env("EVKHA_GA_ID", default="")
+
 EVKHA_USE_STUB_DOCS = env("EVKHA_USE_STUB_DOCS")
 EVKHA_USE_STUB_GAMMA = env("EVKHA_USE_STUB_GAMMA")
 EVKHA_USE_STUB_EMAIL = env("EVKHA_USE_STUB_EMAIL")

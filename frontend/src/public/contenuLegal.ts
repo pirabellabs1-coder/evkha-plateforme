@@ -1756,4 +1756,12 @@ export const POINTS_A_FAIRE_VALIDER: PointAFaireValider[] = [
     pourquoi:
       "Fautes laissées telles quelles parce qu'elles touchent des mots : « par la présence » (sans doute « par la présente »), « Il est vous est donc recommandé », « Vous pouvez contactez », « une certain laps de temps », « est commencé », « etudes », « retractation », « Numero ». À corriger par la personne qui validera le texte.",
   },
+  // Mesure d'audience (Google Analytics, 09/12/2026)
+  {
+    page: CHEMINS.confidentialite,
+    passage:
+      "La poursuite de la navigation sur une autre page du site ou la sélection d’un élément du Site (notamment : image, texte, lien, etc.) matérialise votre acceptation au dépôt des cookies visés sur votre ordinateur.",
+    pourquoi:
+      "Contraire au site et à la CNIL (qui n'admet plus la poursuite de navigation comme accord depuis 2020). Le site demande un accord explicite, « Refuser » et « Accepter » au même niveau, et rien n'est déposé sans clic sur « Accepter ». À réécrire en nommant l'outil (Google Analytics), son destinataire (Google, avec transfert vers les États-Unis), les durées (accord 13 mois, refus redemandé après 6) et le lien « Gérer les cookies » du pied de page.",
+  },
 ];

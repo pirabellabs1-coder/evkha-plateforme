@@ -11,6 +11,19 @@
  */
 import { Outlet } from "@tanstack/react-router";
 
+import { BandeauCookies } from "./public/BandeauCookies";
+
+/** Le bandeau de consentement est la seule pièce commune : il doit survivre
+ *  aux changements de page, sans quoi un choix en cours disparaîtrait. Il ne
+ *  s'affiche que sur les pages publiques (`BandeauCookies.tsx`). */
 export function GabaritRacine() {
-  return <Outlet />;
+  return (
+    <>
+      {/* Avant la page dans l'ordre du document : au clavier, on le rencontre
+          d'abord, au lieu de tabuler sous lui en bas d'écran. Sa place à
+          l'écran ne change pas (position fixe). */}
+      <BandeauCookies />
+      <Outlet />
+    </>
+  );
 }

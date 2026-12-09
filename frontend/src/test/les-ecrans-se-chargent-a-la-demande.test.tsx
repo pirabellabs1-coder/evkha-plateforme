@@ -172,10 +172,13 @@ function horsDeLEntree(fichier: string): boolean {
 }
 
 /** Les pages publiques que le fichier d'entrée a le droit d'importer : la page
- *  d'accueil, les trois pièces du socle qu'elle monte, et le formulaire des
- *  documents gratuits qu'elle porte (cliente, 24/11/2026). */
+ *  d'accueil, les trois pièces du socle qu'elle monte, le formulaire des
+ *  documents gratuits qu'elle porte (cliente, 24/11/2026), et le bandeau de
+ *  consentement à la mesure d'audience, monté à la racine parce qu'il doit
+ *  être là dès la première page vue (09/12/2026). */
 const PAGES_DE_L_ENTREE = [
   "public/Accueil.tsx",
+  "public/BandeauCookies.tsx",
   "public/EnTeteSite.tsx",
   "public/FormulaireAudience.tsx",
   "public/PictogrammeReseau.tsx",

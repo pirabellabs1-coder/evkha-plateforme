@@ -1,0 +1,106 @@
+/* Le bandeau de consentement à la mesure d'audience (`BandeauCookies.tsx`).
+ * Monté hors de la racine `.acc` des pages : il lit les jetons globaux
+ * (`theme/tokens.css`), pas les alias du site. Les deux boutons ont
+ * EXACTEMENT le même style : refuser ne doit pas être plus difficile que
+ * accepter. */
+
+.cookies-bandeau {
+  position: fixed;
+  inset: auto 16px 16px;
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 28px;
+  max-width: 980px;
+  margin-inline: auto;
+  padding: 20px 24px;
+  border: 1px solid var(--evkha-bordure);
+  border-radius: 22px;
+  background: var(--evkha-blanc);
+  color: var(--evkha-encre);
+  font-family: var(--police-corps);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  box-shadow: 0 22px 60px color-mix(in srgb, var(--evkha-encre) 14%, transparent);
+  animation: cookies-entree var(--duree-acc-survol) var(--ease-sortie);
+}
+
+.cookies-texte {
+  flex: 1 1 420px;
+}
+
+.cookies-texte p {
+  margin: 0;
+}
+
+.cookies-titre {
+  margin-bottom: 4px !important;
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.cookies-texte a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cookies-choix {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 12px;
+}
+
+.cookies-bouton {
+  min-width: 128px;
+  min-height: 46px;
+  padding: 0 22px;
+  border: 2px solid var(--evkha-encre);
+  border-radius: 999px;
+  background: var(--evkha-encre);
+  color: var(--evkha-blanc);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform var(--duree-acc-survol) var(--ease-sortie);
+}
+
+.cookies-bouton:hover {
+  transform: translateY(-2px);
+}
+
+.cookies-bouton:active {
+  transform: scale(0.97);
+}
+
+/* Le contour en encre : l'or sur blanc ne fait que 1,6:1 (WCAG 1.4.11). */
+.cookies-bouton:focus-visible,
+.cookies-texte a:focus-visible {
+  outline: none;
+  box-shadow: var(--anneau-focus);
+}
+
+@media (max-width: 600px) {
+  .cookies-bandeau {
+    inset: auto 8px 8px;
+    padding: 16px;
+  }
+
+  .cookies-choix {
+    width: 100%;
+  }
+
+  .cookies-bouton {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+@keyframes cookies-entree {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
