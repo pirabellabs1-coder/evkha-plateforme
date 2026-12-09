@@ -1,99 +1,488 @@
-/* L'écran « Audience » (`Audience.tsx`) : deux boutons d'export côte à
-   côte, deux gestes par ligne. Le reste vient de la console. */
+/* L'écran « Audience » (`Audience.tsx`, `audience/*.tsx`), refait en
+   décembre 2026 sur le modèle de Systeme.io : panneau « Filtrer par » à
+   gauche, liste à droite, barre d'actions flottante sur la sélection. */
 
-.aud-exports,
-.aud-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--e-2);
+/* ── Disposition ─────────────────────────────────────────────────────── */
+
+.aud-disposition {
+  display: grid;
+  grid-template-columns: 15.5rem minmax(0, 1fr);
+  gap: var(--e-5);
+  align-items: start;
 }
 
-.aud-actions {
-  justify-content: flex-end;
+@media (max-width: 900px) {
+  .aud-disposition {
+    grid-template-columns: 1fr;
+  }
 }
 
-/* Tags (01/12/2026). */
-.aud-filtres {
-  display: flex;
-  flex-wrap: wrap;
+.aud-principal {
+  display: grid;
   gap: var(--e-3);
+  min-width: 0;
 }
 
-.aud-filtres .champ {
-  flex: 1 1 14rem;
-}
-
-.aud-tags {
+.aud-entete {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--e-1);
-  /* Les pastilles côte à côte, pas en colonne : une ligne reste basse. */
-  min-width: 9rem;
+  justify-content: space-between;
+  gap: var(--e-3);
 }
 
-.aud-tag {
+.aud-entete-gauche,
+.aud-entete-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-3);
+}
+
+.aud-titre {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+  margin: 0;
+  font-size: var(--t-lg);
+  font-weight: 600;
+}
+
+.aud-compte {
   display: inline-block;
+  min-width: 1.75rem;
   padding: 0 var(--e-2);
-  border: 1px solid var(--evkha-bordure-forte);
   border-radius: 999px;
+  background: var(--evkha-or-voile);
+  color: var(--evkha-encre);
   font-size: var(--t-xs);
-  line-height: 1.5;
+  font-weight: 600;
+  line-height: 1.6;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.aud-recherche {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+  padding-left: var(--e-2);
+  border: 1px solid var(--evkha-bordure);
+  border-radius: 8px;
+  background: var(--evkha-blanc);
+}
+
+.aud-recherche .champ-saisie {
+  border: 0;
+  min-height: 36px;
+  background: transparent;
+}
+
+/* ── Panneau « Filtrer par » ─────────────────────────────────────────── */
+
+.aud-panneau {
+  position: sticky;
+  top: var(--e-4);
+  display: grid;
+  border: 1px solid var(--evkha-bordure);
+  border-radius: 12px;
+  background: var(--evkha-blanc);
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .aud-panneau {
+    position: static;
+  }
+}
+
+.aud-panneau-titre {
+  margin: 0;
+  padding: var(--e-3) var(--e-4);
+  border-bottom: 1px solid var(--evkha-bordure);
+  font-weight: 600;
+}
+
+.aud-panneau-corps {
+  display: grid;
+  padding: var(--e-2) 0;
+  max-height: min(70vh, 40rem);
+  overflow-y: auto;
+}
+
+.aud-panneau-section {
+  margin: var(--e-3) var(--e-4) var(--e-1);
+  color: var(--texte-doux);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.aud-critere-ligne {
+  display: grid;
+  grid-template-columns: 1.25rem 1fr auto;
+  align-items: center;
+  gap: var(--e-2);
+  min-height: 40px;
+  padding: 0 var(--e-4);
+  cursor: pointer;
+}
+
+.aud-critere-ligne:hover {
+  background: var(--evkha-papier);
+}
+
+.aud-critere-icone {
+  color: var(--texte-doux);
+  text-align: center;
+}
+
+.aud-critere-reglage {
+  display: grid;
+  gap: var(--e-2);
+  padding: var(--e-1) var(--e-4) var(--e-3) calc(var(--e-4) + 1.25rem + var(--e-2));
+}
+
+.aud-date-champ {
+  display: grid;
+  grid-template-columns: 1.75rem 1fr;
+  align-items: center;
+  gap: var(--e-1);
+  font-size: var(--t-xs);
+}
+
+.aud-panneau-pied {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--e-2) var(--e-3);
+  border-top: 1px solid var(--evkha-bordure);
+}
+
+/* ── La liste ────────────────────────────────────────────────────────── */
+
+.aud-tableau {
+  border: 1px solid var(--evkha-bordure);
+  border-radius: 12px;
+  background: var(--evkha-blanc);
+  overflow-x: auto;
+}
+
+/* Sur un écran large, pas de défilement interne : il couperait le menu
+   « ••• » des dernières lignes (overflow-x: auto force overflow-y). */
+@media (min-width: 901px) {
+  .aud-tableau {
+    overflow: visible;
+  }
+}
+
+/* La barre flottante ne recouvre ni la pagination ni la dernière ligne. */
+.aud-avec-barre {
+  padding-bottom: 6rem;
+}
+
+.aud-tableau > .vide,
+.aud-tableau > .squelette {
+  padding: var(--e-5);
+}
+
+.aud-table {
+  width: 100%;
+}
+
+.aud-table th {
+  font-size: var(--t-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.aud-col-case {
+  width: 2.75rem;
+}
+
+.aud-col-actions {
+  width: 3.5rem;
+  text-align: right;
+}
+
+.aud-ligne-choisie {
+  background: var(--evkha-or-brume);
+}
+
+.aud-contact {
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+  min-width: 14rem;
+}
+
+.aud-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--evkha-lin);
+  color: var(--evkha-encre);
+  font-weight: 600;
+}
+
+.aud-contact-texte {
+  display: grid;
+  min-width: 0;
+}
+
+.aud-email {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.aud-sous-ligne {
+  color: var(--texte-doux);
+  font-size: var(--t-xs);
+}
+
+.aud-date {
   white-space: nowrap;
 }
 
-.aud-tags-choix summary {
-  cursor: pointer;
-  font-size: var(--t-xs);
-  color: var(--texte-doux);
-  text-decoration: underline;
-  list-style: none;
-}
-
-.aud-tags-choix summary::-webkit-details-marker {
-  display: none;
-}
-
-.aud-tags-choix fieldset {
-  display: grid;
+.aud-pastilles,
+.aud-tags-cases {
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--e-1);
-  margin: var(--e-1) 0 0;
-  padding: var(--e-2);
-  border: 1px solid var(--evkha-bordure);
-  border-radius: 8px;
+}
+
+.aud-tags-cases {
+  flex-direction: column;
+  margin: 0 0 var(--e-3);
+  padding: 0;
+  border: 0;
+}
+
+.aud-pastille {
+  display: inline-block;
+  padding: 0.1rem var(--e-2);
+  border-radius: 6px;
+  background: var(--evkha-info-voile);
+  color: var(--evkha-info);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.6;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .aud-tag-case {
   display: inline-flex;
   align-items: center;
-  gap: var(--e-1);
-  min-height: 28px;
+  gap: var(--e-2);
+  min-height: 32px;
+  cursor: pointer;
 }
 
-.aud-tag-form {
+/* Le « ••• » d'une ligne : une cible de 36 px, discrète. */
+.aud-trois-points {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--texte-doux);
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+
+.aud-trois-points:hover,
+.aud-trois-points[aria-expanded="true"] {
+  background: var(--evkha-papier);
+  color: var(--evkha-encre);
+}
+
+/* ── Menu déroulant ──────────────────────────────────────────────────── */
+
+.aud-menu {
+  position: relative;
+  display: inline-block;
+}
+
+.aud-menu-liste {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  min-width: 13rem;
+  margin: 0;
+  padding: var(--e-1);
+  list-style: none;
+  border: 1px solid var(--evkha-bordure);
+  border-radius: 10px;
+  background: var(--evkha-blanc);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--evkha-encre) 14%, transparent);
+  text-align: left;
+}
+
+.aud-menu-droite {
+  right: 0;
+  left: auto;
+}
+
+/* Dans la barre du bas, le menu s'ouvre vers le haut. */
+.aud-barre .aud-menu-liste {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+
+.aud-menu-action {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--e-3);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--evkha-encre);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.aud-menu-action:hover:not(:disabled),
+.aud-menu-action:focus-visible {
+  background: var(--evkha-papier);
+}
+
+.aud-menu-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.aud-menu-danger {
+  color: var(--evkha-echec);
+}
+
+/* ── Pagination ──────────────────────────────────────────────────────── */
+
+.aud-pagination {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--e-2);
-  margin-top: var(--e-4);
-}
-
-.aud-tag-liste {
-  margin-top: var(--e-4);
-}
-
-.aud-tag-liste summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.aud-tag-liste-corps {
-  display: grid;
+  align-items: center;
+  justify-content: flex-end;
   gap: var(--e-3);
-  margin-top: var(--e-3);
+  font-size: var(--t-xs);
 }
 
-/* Une date de cellule tient sur une ligne. */
-.aud-date {
+.aud-par-page {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+}
+
+.aud-par-page .champ-saisie {
+  width: auto;
+  min-height: 32px;
+}
+
+.aud-plage {
+  font-variant-numeric: tabular-nums;
+}
+
+.aud-fleche {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--evkha-bordure);
+  border-radius: 8px;
+  background: var(--evkha-blanc);
+  font-size: var(--t-md);
+  cursor: pointer;
+}
+
+.aud-fleche:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ── Barre flottante de la sélection ─────────────────────────────────── */
+
+.aud-barre {
+  position: fixed;
+  bottom: var(--e-5);
+  left: 50%;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2);
+  /* `left: 50%` réduit la largeur disponible de moitié : sans ceci, la
+     barre se replie sur deux lignes dès 1440 px. */
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: var(--e-2) var(--e-3);
+  border-radius: 14px;
+  background: var(--evkha-encre);
+  color: var(--evkha-blanc);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--evkha-noir) 30%, transparent);
+  transform: translateX(-50%);
+  animation: aud-barre-entre 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes aud-barre-entre {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aud-barre {
+    animation: none;
+  }
+}
+
+.aud-barre-compte {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  padding-right: var(--e-2);
+  font-weight: 600;
   white-space: nowrap;
+}
+
+.aud-barre-fermer,
+.aud-barre-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  min-height: 36px;
+  padding: 0 var(--e-3);
+  border: 1px solid color-mix(in srgb, var(--evkha-blanc) 22%, transparent);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.aud-barre-fermer {
+  padding: 0 var(--e-2);
+  border-color: transparent;
+}
+
+.aud-barre-fermer:hover,
+.aud-barre-action:hover {
+  background: color-mix(in srgb, var(--evkha-blanc) 12%, transparent);
+}
+
+.aud-barre-fermer:focus-visible,
+.aud-barre-action:focus-visible {
+  outline: 2px solid var(--evkha-or);
+  outline-offset: 2px;
 }

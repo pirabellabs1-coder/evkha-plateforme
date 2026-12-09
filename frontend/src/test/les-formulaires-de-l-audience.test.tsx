@@ -284,26 +284,76 @@ function rendreLEcran() {
 }
 
 describe("l'écran Audience", () => {
+  const TAGS = [{ id: "t-formation", nom: "formation", contacts: 1, inscrits: 1 }];
   beforeEach(() => {
-    server.use(http.get(`${DASH}/audience/tags/`, () => HttpResponse.json({ tags: [] })));
+    server.use(http.get(`${DASH}/audience/tags/`, () => HttpResponse.json({ tags: TAGS })));
   });
-
-  it("liste les adresses, leurs demandes et la lettre", async () => {
-    server.use(
-      http.get(`${DASH}/audience/`, () =>
-        HttpResponse.json({ contacts: CONTACTS, total: 2, inscrits_a_la_lettre: 1 }),
-      ),
+  const liste = () =>
+    http.get(`${DASH}/audience/`, () =>
+      HttpResponse.json({
+        contacts: [{ ...CONTACTS[0], tags: [{ id: "t-formation", nom: "formation" }] }, CONTACTS[1]],
+        total: 2,
+        inscrits_a_la_lettre: 1,
+      }),
     );
+  /** Ouvre le « ••• » d'une ligne. */
+  async function menuDe(adresse: string) {
+    fireEvent.click(await screen.findByRole("button", { name: `Actions pour ${adresse}` }));
+  }
+
+  it("liste les contacts : provenance, état de la lettre, tags en pastilles", async () => {
+    server.use(liste());
     rendreLEcran();
     const marie = (await screen.findByText("marie@exemple.fr")).closest("tr") as HTMLElement;
     expect(marie).toHaveTextContent("Checklist, Lexique");
-    expect(marie).toHaveTextContent(/Oui\s*depuis le/);
+    expect(marie).toHaveTextContent(/Abonnée à la newsletter depuis le/);
+    expect(marie).toHaveTextContent("formation");
     const paul = screen.getByText("paul@exemple.fr").closest("tr") as HTMLElement;
-    expect(paul).toHaveTextContent("Non");
+    expect(paul).toHaveTextContent("Non abonnée à la newsletter");
+    expect(screen.getByRole("heading", { name: /Contacts\s*2/ })).toBeInTheDocument();
     // Seule une personne inscrite se désinscrit ; chacune peut être effacée.
-    expect(within(paul).queryByRole("button", { name: /Désinscrire/ })).toBeNull();
-    expect(within(paul).getByRole("button", { name: "Effacer paul@exemple.fr et son historique" })).toBeInTheDocument();
-    expect(within(marie).getByRole("button", { name: "Désinscrire marie@exemple.fr de la newsletter" })).toBeInTheDocument();
+    await menuDe("paul@exemple.fr");
+    expect(screen.queryByRole("button", { name: /Désinscrire paul/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Effacer paul@exemple.fr et son historique" })).toBeInTheDocument();
+    await menuDe("marie@exemple.fr");
+    expect(screen.getByRole("button", { name: "Désinscrire marie@exemple.fr de la newsletter" })).toBeInTheDocument();
+  });
+
+  it("filtre par tag : marqué avec, puis non marqué avec", async () => {
+    server.use(liste());
+    rendreLEcran();
+    await screen.findByText("marie@exemple.fr");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Tag/ }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Tag" }), { target: { value: "t-formation" } });
+    expect(screen.getByText("marie@exemple.fr")).toBeInTheDocument();
+    expect(screen.queryByText("paul@exemple.fr")).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Condition du tag" }), { target: { value: "sans" } });
+    expect(screen.queryByText("marie@exemple.fr")).toBeNull();
+    expect(screen.getByText("paul@exemple.fr")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tout effacer" }));
+    expect(screen.getByText("marie@exemple.fr")).toBeInTheDocument();
+  });
+
+  it("une sélection reçoit un tag en une fois, par la route des listes", async () => {
+    let corps: { tag?: string; texte?: string; retirer?: boolean } = {};
+    server.use(
+      liste(),
+      http.post(`${DASH}/audience/tags/:id/adresses/`, async ({ request, params }) => {
+        corps = { ...((await request.json()) as object), tag: String(params.id) };
+        return HttpResponse.json({ contacts: 2, inconnues: 0 });
+      }),
+    );
+    rendreLEcran();
+    await screen.findByText("marie@exemple.fr");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Sélectionner les contacts de cette page" }));
+    const barre = screen.getByRole("toolbar", { name: "Actions sur la sélection" });
+    expect(barre).toHaveTextContent("2 contacts sélectionnés");
+    fireEvent.click(within(barre).getByRole("button", { name: "Ajouter un tag" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ajouter le tag" }));
+    expect(await screen.findByText(/Tag « formation » ajouté à 2 contacts/)).toBeInTheDocument();
+    expect(corps.tag).toBe("t-formation");
+    expect(corps.texte).toBe("marie@exemple.fr\npaul@exemple.fr");
+    expect(corps.retirer).toBe(false);
   });
 
   it("désinscrit après confirmation, et relit la liste", async () => {
@@ -321,7 +371,8 @@ describe("l'écran Audience", () => {
     );
     vi.spyOn(window, "confirm").mockReturnValue(true);
     rendreLEcran();
-    fireEvent.click(await screen.findByRole("button", { name: /Désinscrire marie/ }));
+    await menuDe("marie@exemple.fr");
+    fireEvent.click(screen.getByRole("button", { name: /Désinscrire marie/ }));
 
     await waitFor(() => expect(appele).toBe(CONTACTS[0].id));
     expect(await screen.findByText(/ne recevra plus la newsletter/)).toBeInTheDocument();
@@ -341,7 +392,8 @@ describe("l'écran Audience", () => {
     );
     vi.spyOn(window, "confirm").mockReturnValue(false);
     rendreLEcran();
-    fireEvent.click(await screen.findByRole("button", { name: /Désinscrire marie/ }));
+    await menuDe("marie@exemple.fr");
+    fireEvent.click(screen.getByRole("button", { name: /Désinscrire marie/ }));
     await new Promise((fin) => setTimeout(fin, 50));
     expect(appele).toBe(false);
   });
@@ -370,6 +422,7 @@ describe("l'écran Audience", () => {
     rendreLEcran();
     // Le bouton attend la liste : sans adresse, il n'y a rien à exporter.
     await screen.findByText("marie@exemple.fr");
+    fireEvent.click(screen.getByRole("button", { name: /Exporter/ }));
     fireEvent.click(screen.getByRole("button", { name: /Inscrits à la newsletter/ }));
 
     await waitFor(() =>
@@ -393,17 +446,145 @@ describe("l'écran Audience", () => {
     );
     const confirmation = vi.spyOn(window, "confirm").mockReturnValue(true);
     rendreLEcran();
-    fireEvent.click(await screen.findByRole("button", { name: /Effacer paul/ }));
+    await menuDe("paul@exemple.fr");
+    fireEvent.click(screen.getByRole("button", { name: /Effacer paul/ }));
     await waitFor(() => expect(appele).toBe(CONTACTS[1].id));
     expect(confirmation.mock.calls[0][0]).toMatch(/irréversible/);
     expect(await screen.findByText(/est effacée/)).toBeInTheDocument();
+  });
+
+  it("l'onglet Tags crée un tag par sa fenêtre", async () => {
+    let cree = "";
+    server.use(
+      liste(),
+      http.post(`${DASH}/audience/tags/`, async ({ request }) => {
+        cree = ((await request.json()) as { nom: string }).nom;
+        return HttpResponse.json({ id: "t-legal", nom: cree, contacts: 0, inscrits: 0 });
+      }),
+    );
+    rendreLEcran();
+    fireEvent.click(screen.getByRole("button", { name: "Tags" }));
+    expect(await screen.findByText("formation")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Créer/ }));
+    fireEvent.change(await screen.findByLabelText("Nom du tag"), { target: { value: "LegalPlace" } });
+    const fenetre = screen.getByLabelText("Nom du tag").closest("dialog") as HTMLElement;
+    fireEvent.click(within(fenetre).getByRole("button", { name: "Créer" }));
+    await waitFor(() => expect(cree).toBe("LegalPlace"));
+    expect(await screen.findByText(/Tag « LegalPlace » créé/)).toBeInTheDocument();
+  });
+
+  it("efface une sélection après confirmation, une requête par contact ; sans confirmation, rien", async () => {
+    const effaces: string[] = [];
+    server.use(
+      liste(),
+      http.post(`${DASH}/audience/:id/supprimer/`, ({ params }) => {
+        effaces.push(String(params.id));
+        return HttpResponse.json({ supprime: true });
+      }),
+    );
+    const confirmation = vi.spyOn(window, "confirm").mockReturnValue(false);
+    rendreLEcran();
+    await screen.findByText("marie@exemple.fr");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Sélectionner les contacts de cette page" }));
+    const barre = screen.getByRole("toolbar", { name: "Actions sur la sélection" });
+    fireEvent.click(within(barre).getByRole("button", { name: "Supprimer" }));
+    await new Promise((fin) => setTimeout(fin, 50));
+    expect(effaces).toEqual([]);
+    // La confirmation nomme les adresses visées, pas seulement leur nombre.
+    expect(confirmation.mock.calls[0][0]).toMatch(/marie@exemple\.fr, paul@exemple\.fr/);
+
+    confirmation.mockReturnValue(true);
+    fireEvent.click(within(barre).getByRole("button", { name: "Supprimer" }));
+    await waitFor(() => expect(effaces).toEqual([CONTACTS[0].id, CONTACTS[1].id]));
+    expect(await screen.findByText(/2 contacts effacés/)).toBeInTheDocument();
+  });
+
+  it("un lot arrêté en route dit combien sont déjà partis", async () => {
+    server.use(
+      liste(),
+      http.post(`${DASH}/audience/:id/supprimer/`, ({ params }) =>
+        String(params.id) === CONTACTS[0].id
+          ? HttpResponse.json({ supprime: true })
+          : HttpResponse.json({ detail: "refusé" }, { status: 500 }),
+      ),
+    );
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    rendreLEcran();
+    await screen.findByText("marie@exemple.fr");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Sélectionner les contacts de cette page" }));
+    fireEvent.click(
+      within(screen.getByRole("toolbar", { name: "Actions sur la sélection" })).getByRole("button", {
+        name: "Supprimer",
+      }),
+    );
+    expect(await screen.findByText(/1 contact sur 2 effacés ; paul@exemple\.fr n'a pas pu l'être/)).toBeInTheDocument();
+  });
+
+  it("une ligne sortie du filtre quitte la sélection : elle n'est jamais effacée sans être vue", async () => {
+    let contacts = [{ ...CONTACTS[0], tags: [{ id: "t-formation", nom: "formation" }] }, CONTACTS[1]];
+    server.use(
+      http.get(`${DASH}/audience/`, () => HttpResponse.json({ contacts, total: 2, inscrits_a_la_lettre: 1 })),
+      http.post(`${DASH}/audience/tags/:id/adresses/`, () => {
+        // Le tag est retiré : marie sort du filtre « marqué avec formation ».
+        contacts = [{ ...CONTACTS[0], tags: [] }, CONTACTS[1]];
+        return HttpResponse.json({ contacts: 1, inconnues: 0 });
+      }),
+    );
+    rendreLEcran();
+    await screen.findByText("marie@exemple.fr");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Tag/ }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Tag" }), { target: { value: "t-formation" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Sélectionner marie@exemple.fr" }));
+    fireEvent.click(
+      within(screen.getByRole("toolbar", { name: "Actions sur la sélection" })).getByRole("button", {
+        name: "Supprimer un tag",
+      }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Supprimer le tag" }));
+    await screen.findByText(/Aucun contact ne correspond/);
+    expect(screen.queryByRole("toolbar", { name: "Actions sur la sélection" })).toBeNull();
+  });
+
+  it("pagine par 10, et revient à la première page quand on filtre", async () => {
+    const nombreux = Array.from({ length: 13 }, (_, i) => ({
+      ...CONTACTS[1],
+      id: `c-${i}`,
+      email: `personne${String(i).padStart(2, "0")}@exemple.fr`,
+    }));
+    server.use(
+      http.get(`${DASH}/audience/`, () => HttpResponse.json({ contacts: nombreux, total: 13, inscrits_a_la_lettre: 0 })),
+    );
+    rendreLEcran();
+    await screen.findByText("personne00@exemple.fr");
+    expect(screen.getByText(/1–10 sur 13/)).toBeInTheDocument();
+    expect(screen.queryByText("personne10@exemple.fr")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Page suivante" }));
+    expect(screen.getByText("personne12@exemple.fr")).toBeInTheDocument();
+    expect(screen.getByText(/11–13 sur 13/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Email/ }));
+    fireEvent.change(screen.getByLabelText("L'adresse contient"), { target: { value: "personne0" } });
+    expect(screen.getByText(/1–10 sur 10/)).toBeInTheDocument();
+    // Cocher puis décocher un critère ne laisse pas « Tout effacer » actif.
+    fireEvent.click(screen.getByRole("checkbox", { name: /Email/ }));
+    expect(screen.getByRole("button", { name: "Tout effacer" })).toBeDisabled();
+  });
+
+  it("Échap referme un menu et rend le focus à son bouton", async () => {
+    server.use(liste());
+    rendreLEcran();
+    const bouton = await screen.findByRole("button", { name: "Actions pour marie@exemple.fr" });
+    fireEvent.click(bouton);
+    expect(bouton).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(bouton).toHaveAttribute("aria-expanded", "false");
+    expect(document.activeElement).toBe(bouton);
   });
 
   it("un échec de lecture ne se lit pas « aucune adresse » (règle 1)", async () => {
     server.use(http.get(`${DASH}/audience/`, () => HttpResponse.json({}, { status: 500 })));
     rendreLEcran();
     await waitFor(() => expect(document.querySelector(".bandeau")).not.toBeNull());
-    expect(screen.queryByText(/Aucune adresse/)).toBeNull();
+    expect(screen.queryByText(/Aucun contact/)).toBeNull();
   });
 });
 

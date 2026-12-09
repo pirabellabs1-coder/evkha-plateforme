@@ -14,7 +14,7 @@
  * Les envois partent du serveur, à la minute (`lettre/envoi.py`) : fermer cet
  * écran n'arrête rien, et chaque message porte son lien de désinscription.
  */
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
@@ -976,7 +976,18 @@ function OngletAutomatisations({
 /** Un export de plusieurs dizaines de milliers de lignes fige le champ. */
 const TAILLE_MAX_FICHIER = 5 * 1024 * 1024;
 
-function AjoutDAbonnes() {
+/** `seul` : une adresse (« Ajouter un contact ») ; sinon une liste ou un
+ *  fichier. `sansCadre` : rendu dans une fenêtre (écran Audience), sans carte. */
+export function AjoutDAbonnes({
+  seul = false,
+  sansCadre = false,
+  surEnvoi,
+}: {
+  seul?: boolean;
+  sansCadre?: boolean;
+  /** Prévenu au départ et au retour de l'envoi (la fenêtre se verrouille). */
+  surEnvoi?: (enCours: boolean) => void;
+} = {}) {
   const id = useId();
   const cache = useQueryClient();
   const [texte, setTexte] = useState("");
@@ -1044,15 +1055,16 @@ function AjoutDAbonnes() {
     }
   }
 
+  useEffect(() => {
+    surEnvoi?.(ajout.isPending);
+  }, [ajout.isPending, surEnvoi]);
+
   // Le même découpage que le serveur (`audience/adresses.py`) : on compte les
   // morceaux qui portent un @, sans chercher d'adresse au milieu d'un mot.
   const nombre = texte.split(/[\s,;<>"'()[\]|]+/).filter((m) => m.includes("@")).length;
 
-  return (
-    <Carte
-      titre="Ajouter des abonnés"
-      note="Une adresse, une liste collée, ou le fichier exporté d'un autre outil (Systeme.io, tableur en CSV) : seules les adresses e-mail sont lues."
-    >
+  const corps = (
+    <>
       <Retour retour={retour} />
       <form
         className="lt-ajout"
@@ -1062,6 +1074,23 @@ function AjoutDAbonnes() {
           ajout.mutate();
         }}
       >
+        {seul ? (
+          <div className="champ">
+            <label className="champ-libelle" htmlFor={`${id}-adresses`}>
+              Adresse e-mail
+            </label>
+            <input
+              id={`${id}-adresses`}
+              className="champ-saisie"
+              type="email"
+              autoComplete="off"
+              value={texte}
+              placeholder="marie@exemple.fr"
+              onChange={(e) => setTexte(e.target.value)}
+            />
+          </div>
+        ) : (
+          <>
         <div className="champ">
           <label className="champ-libelle" htmlFor={`${id}-adresses`}>
             Adresses e-mail
@@ -1092,9 +1121,11 @@ function AjoutDAbonnes() {
           />
           {lecture && <span className="champ-aide">« {lecture} » ajouté au champ ci-dessus.</span>}
         </label>
+          </>
+        )}
         <div className="champ">
           <label className="champ-libelle" htmlFor={`${id}-provenance`}>
-            D'où vient cette liste ?
+            {seul ? "D'où vient cette adresse ?" : "D'où vient cette liste ?"}
           </label>
           <input
             id={`${id}-provenance`}
@@ -1130,7 +1161,11 @@ function AjoutDAbonnes() {
         </div>
         <label className="lt-bascule">
           <input type="checkbox" checked={accord} onChange={(e) => setAccord(e.target.checked)} />
-          <span>Ces personnes ont accepté de recevoir la newsletter d'EVKHA.</span>
+          <span>
+            {seul
+              ? "Cette personne a accepté de recevoir la newsletter d'EVKHA."
+              : "Ces personnes ont accepté de recevoir la newsletter d'EVKHA."}
+          </span>
         </label>
         <p className="lt-note">
           Elles sont abonnées tout de suite, sans courriel de confirmation, et ne reçoivent pas
@@ -1144,10 +1179,19 @@ function AjoutDAbonnes() {
             className="bouton bouton-principal"
             disabled={ajout.isPending || !accord || nombre === 0 || !provenance.trim()}
           >
-            {ajout.isPending ? "Ajout…" : "Ajouter à la newsletter"}
+            {ajout.isPending ? "Ajout…" : seul ? "Ajouter le contact" : "Ajouter à la newsletter"}
           </button>
         </div>
       </form>
+    </>
+  );
+  if (sansCadre) return corps;
+  return (
+    <Carte
+      titre="Ajouter des abonnés"
+      note="Une adresse, une liste collée, ou le fichier exporté d'un autre outil (Systeme.io, tableur en CSV) : seules les adresses e-mail sont lues."
+    >
+      {corps}
     </Carte>
   );
 }
