@@ -14,7 +14,7 @@ import { Icone } from "../../icones";
 import * as f from "../../../espace/format";
 import { Bandeau, Squelette, Vide } from "../../../espace/composants/Interface";
 import { CLE_TAGS } from "../lettre/outils";
-import { MenuDeroulant } from "./MenuDeroulant";
+import { MenuDeroulant } from "../../MenuDeroulant";
 
 function message(cause: unknown, repli: string): string {
   return cause instanceof Error && cause.message ? cause.message : repli;

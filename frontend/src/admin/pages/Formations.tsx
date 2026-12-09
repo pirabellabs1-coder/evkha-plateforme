@@ -77,6 +77,7 @@ import {
   useState,
 } from "react";
 import { Fenetre } from "../Fenetre";
+import { MenuDeroulant } from "../MenuDeroulant";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -245,6 +246,11 @@ function prixEnSaisie(cents: number): string {
 
 function nombreEnSaisie(valeur: number): string {
   return valeur > 0 ? String(valeur) : "";
+}
+
+/** Pour chercher « methode » et trouver « Méthode ». */
+function sansAccents(texte: string): string {
+  return texte.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 }
 
 function pluriel(nombre: number, mot: string): string {
@@ -978,7 +984,7 @@ function EtatDeLaFormation({
       {explique && incomplete && (
         <p className="bandeau bandeau-alerte" role="alert">
           Cette formation ne peut pas encore être mise en ligne : il lui manque {manque}.
-          Complétez la fiche, enregistrez-la, puis revenez à ce bouton.
+          Complétez la fiche dans l'onglet Paramètres, enregistrez-la, puis revenez à ce bouton.
         </p>
       )}
 
@@ -2269,11 +2275,18 @@ interface ChangementVoulu {
  *  Le motif et la date d'un retrait viennent de la liste des achats, lue à
  *  côté : si elle manque, la ligne dit « Retiré » sans son détail, et la panne
  *  se dit. */
-function Eleves({ formation }: { formation: FormationAdmin }) {
+function Eleves({
+  formation,
+  ouvertDOffice = false,
+}: {
+  formation: FormationAdmin;
+  /** Rendue dans son onglet : la liste se lit dès l'arrivée. */
+  ouvertDOffice?: boolean;
+}) {
   const base = useId();
   const cache = useQueryClient();
   const conteneur = useRef<HTMLDivElement>(null);
-  const [ouvert, setOuvert] = useState(false);
+  const [ouvert, setOuvert] = useState(ouvertDOffice);
   const [panneau, setPanneau] = useState<PanneauDAcces>(null);
   const [motif, setMotif] = useState("");
   const [dernierJour, setDernierJour] = useState("");
@@ -3472,13 +3485,19 @@ type FenetreDeSuivi =
  *  proposés : le serveur les refuserait (`seance_pas_commencee`), et une phrase
  *  vaut mieux qu'un bouton qui refuse. Le serveur reste juge : son refus, s'il
  *  vient, s'affiche contre la séance. */
-function Seances({ formation }: { formation: FormationAdmin }) {
+function Seances({
+  formation,
+  ouvertDOffice = false,
+}: {
+  formation: FormationAdmin;
+  ouvertDOffice?: boolean;
+}) {
   const base = useId();
   const cache = useQueryClient();
   const conteneur = useRef<HTMLDivElement>(null);
   /** Le focus à poser quand la séance rendue sera à l'écran. */
   const focusVoulu = useRef<string | null>(null);
-  const [ouvert, setOuvert] = useState(false);
+  const [ouvert, setOuvert] = useState(ouvertDOffice);
   /** L'heure du poste, relevée à l'ouverture de la carte. */
   const [maintenant, setMaintenant] = useState(() => Date.now());
   const [fenetre, setFenetre] = useState<FenetreDeSuivi>(null);
@@ -3935,79 +3954,89 @@ function Seances({ formation }: { formation: FormationAdmin }) {
 
 // ── La liste ────────────────────────────────────────────────────────────────
 
-function CarteDeFormation({
+/** Les onglets d'une formation ouverte, comme sur Systeme.io. */
+type Onglet = "curriculum" | "parametres" | "eleves" | "seances";
+
+const ONGLETS: { cle: Onglet; libelle: string }[] = [
+  { cle: "curriculum", libelle: "Curriculum" },
+  { cle: "parametres", libelle: "Paramètres" },
+  { cle: "eleves", libelle: "Élèves" },
+  { cle: "seances", libelle: "Séances" },
+];
+
+/** Une ligne du tableau « Mes formations » : la vignette et le nom (qui
+ *  ouvre), le prix, la durée, le contenu, le statut, et le menu « ••• ». */
+function LigneDeFormation({
   formation,
   onOuvrir,
 }: {
   formation: FormationAdmin;
-  onOuvrir: () => void;
+  onOuvrir: (onglet: Onglet) => void;
 }) {
   const modules = presents(formation.modules).length;
   const lecons = leconsPresentes(formation);
+  const suivis = inscrits(formation);
   return (
-    <li className={formation.en_ligne ? "frm-carte" : "frm-carte frm-carte-hors-ligne"}>
-      <div className="frm-carte-image">
-        {formation.image ? (
-          <img src={formation.image} alt="" loading="lazy" />
-        ) : (
-          <Icone nom="formations" taille={32} />
+    <tr className={formation.en_ligne ? undefined : "frm-ligne-hors-ligne"}>
+      <td>
+        <div className="frm-nom">
+          <span className="frm-vignette" aria-hidden="true">
+            {formation.image ? (
+              <img src={formation.image} alt="" loading="lazy" />
+            ) : (
+              <Icone nom="formations" taille={20} />
+            )}
+          </span>
+          <div className="frm-nom-texte">
+            <h2 className="frm-ligne-titre">
+              <button
+                type="button"
+                className="frm-lien"
+                data-frm={`ouvrir-${formation.id}`}
+                aria-label={`Ouvrir la formation “${formation.titre}”`}
+                onClick={() => onOuvrir("curriculum")}
+              >
+                {formation.titre}
+              </button>
+            </h2>
+            {formation.sous_titre && <p className="carte-note">{formation.sous_titre}</p>}
+            {formation.manque.length > 0 && (
+              <p className="frm-manque">
+                Pour la mettre en ligne, il manque {enumerer(formation.manque)}.
+              </p>
+            )}
+          </div>
+        </div>
+      </td>
+      <td className="console-tabulaire frm-cellule-courte">
+        {formation.prix_cents > 0 ? montant(formation.prix_cents, formation.devise) : "À fixer"}
+      </td>
+      <td className="console-tabulaire frm-cellule-courte">
+        {formation.duree_heures > 0 ? `${formation.duree_heures}${INSECABLE}h` : "—"}
+      </td>
+      <td className="frm-cellule-courte">
+        {pluriel(modules, "module")} · {pluriel(lecons, "leçon")}
+        {suivis !== null && (
+          <>
+            {" · "}
+            <span className="carte-note frm-inscrits">{suivis}</span>
+          </>
         )}
-        <span
-          className={
-            formation.en_ligne
-              ? "frm-fanion pastille pastille-succes"
-              : "frm-fanion pastille pastille-neutre"
-          }
-        >
+      </td>
+      <td>
+        <span className={formation.en_ligne ? "pastille pastille-succes" : "pastille pastille-neutre"}>
           {formation.en_ligne ? "En ligne" : "Hors ligne"}
         </span>
-      </div>
-      <div className="frm-carte-corps">
-        <h2 className="frm-carte-titre">{formation.titre}</h2>
-        {formation.sous_titre && <p className="carte-note">{formation.sous_titre}</p>}
-        <dl className="frm-mesures">
-          <div>
-            <dt>Prix</dt>
-            <dd>
-              {formation.prix_cents > 0
-                ? montant(formation.prix_cents, formation.devise)
-                : "À fixer"}
-            </dd>
-          </div>
-          <div>
-            <dt>Durée</dt>
-            <dd>
-              {formation.duree_heures > 0 ? `${formation.duree_heures}${INSECABLE}h` : "—"}
-            </dd>
-          </div>
-          <div>
-            <dt>Modules</dt>
-            <dd>{modules}</dd>
-          </div>
-          <div>
-            <dt>Leçons</dt>
-            <dd>{lecons}</dd>
-          </div>
-        </dl>
-        {inscrits(formation) !== null && (
-          <p className="carte-note frm-inscrits">{inscrits(formation)}</p>
-        )}
-        {formation.manque.length > 0 && (
-          <p className="frm-manque">
-            Pour la mettre en ligne, il manque {enumerer(formation.manque)}.
-          </p>
-        )}
-        <button
-          type="button"
-          className="bouton bouton-contour frm-carte-ouvrir"
-          data-frm={`ouvrir-${formation.id}`}
-          aria-label={`Ouvrir la formation “${formation.titre}”`}
-          onClick={onOuvrir}
-        >
-          Ouvrir
-        </button>
-      </div>
-    </li>
+      </td>
+      <td className="frm-col-actions">
+        <MenuDeroulant
+          classeBouton="aud-trois-points"
+          etiquette={`Actions pour la formation “${formation.titre}”`}
+          bouton={<span aria-hidden="true">•••</span>}
+          actions={ONGLETS.map((o) => ({ libelle: o.libelle, surClic: () => onOuvrir(o.cle) }))}
+        />
+      </td>
+    </tr>
   );
 }
 
@@ -4020,6 +4049,18 @@ export function FormationsAdmin() {
     queryFn: adminApi.formations,
   });
   const [ouverteId, setOuverteId] = useState<string | null>(null);
+  const [onglet, setOngletBrut] = useState<Onglet>("curriculum");
+  /** Les onglets déjà visités de la formation ouverte. Ils restent montés,
+   *  masqués : une fiche en cours de saisie ne perd rien quand on regarde
+   *  le curriculum, et un refus du serveur reste affiché contre son champ.
+   *  Rien ne se lit avant la première visite d'un onglet. */
+  const [visites, setVisites] = useState<ReadonlySet<Onglet>>(new Set(["curriculum"]));
+  const setOnglet = useCallback((vers: Onglet) => {
+    setOngletBrut(vers);
+    setVisites((avant) => (avant.has(vers) ? avant : new Set([...avant, vers])));
+  }, []);
+  const [recherche, setRecherche] = useState("");
+  const [statut, setStatut] = useState<"toutes" | "en_ligne" | "hors_ligne">("toutes");
   const [creation, setCreation] = useState(false);
   const racine = useRef<HTMLElement>(null);
   /** La formation qu'on vient de quitter : sa carte reprend le focus. */
@@ -4064,6 +4105,30 @@ export function FormationsAdmin() {
   const enLigne = formations.filter((f) => f.en_ligne).length;
   const modules = formations.reduce((somme, f) => somme + presents(f.modules).length, 0);
   const lecons = formations.reduce((somme, f) => somme + leconsPresentes(f), 0);
+  const cherche = sansAccents(recherche.trim());
+  const visibles = formations.filter(
+    (f) =>
+      (!cherche || sansAccents(f.titre).includes(cherche)) &&
+      (statut === "toutes" || (statut === "en_ligne") === f.en_ligne),
+  );
+  const ouvrir = (id: string, vers: Onglet) => {
+    setOngletBrut(vers);
+    setVisites(new Set([vers]));
+    setOuverteId(id);
+  };
+  /** Revenir à la liste : si les filtres cachent la formation quittée, ils
+   *  s'effacent — sa ligne doit être là pour reprendre le focus. */
+  const revenir = (formation: FormationAdmin) => {
+    const cachee =
+      (cherche && !sansAccents(formation.titre).includes(cherche)) ||
+      (statut !== "toutes" && (statut === "en_ligne") !== formation.en_ligne);
+    if (cachee) {
+      setRecherche("");
+      setStatut("toutes");
+    }
+    quittee.current = formation.id;
+    setOuverteId(null);
+  };
 
   return (
     <section className="frm" ref={racine}>
@@ -4076,21 +4141,33 @@ export function FormationsAdmin() {
           <button
             type="button"
             className="bouton bouton-discret frm-retour"
-            onClick={() => {
-              quittee.current = ouverte.id;
-              setOuverteId(null);
-            }}
+            onClick={() => revenir(ouverte)}
           >
             <Icone nom="retour" taille={16} />
             Toutes les formations
           </button>
           <EtatDeLaFormation formation={ouverte} onEcrit={ranger} />
-          <div className="frm-zones">
-            <Fiche formation={ouverte} onEcrit={ranger} />
-            <Programme formation={ouverte} onEcrit={ranger} />
-          </div>
-          <Eleves formation={ouverte} />
-          <Seances formation={ouverte} />
+          <nav className="console-onglets frm-onglets" aria-label="Sections de la formation">
+            {ONGLETS.map((o) => (
+              <button
+                key={o.cle}
+                type="button"
+                className={`console-onglet${onglet === o.cle ? " actif" : ""}`}
+                aria-pressed={onglet === o.cle}
+                onClick={() => setOnglet(o.cle)}
+              >
+                {o.libelle}
+              </button>
+            ))}
+          </nav>
+          {ONGLETS.filter((o) => visites.has(o.cle)).map((o) => (
+            <div key={o.cle} hidden={onglet !== o.cle}>
+              {o.cle === "curriculum" && <Programme formation={ouverte} onEcrit={ranger} />}
+              {o.cle === "parametres" && <Fiche formation={ouverte} onEcrit={ranger} />}
+              {o.cle === "eleves" && <Eleves formation={ouverte} ouvertDOffice />}
+              {o.cle === "seances" && <Seances formation={ouverte} ouvertDOffice />}
+            </div>
+          ))}
         </div>
       ) : (
         <>
@@ -4128,22 +4205,80 @@ export function FormationsAdmin() {
             </Carte>
           )}
 
-          <ul className="frm-grille">
-            {formations.map((formation) => (
-              <CarteDeFormation
-                key={formation.id}
-                formation={formation}
-                onOuvrir={() => setOuverteId(formation.id)}
-              />
-            ))}
-          </ul>
+          {formations.length > 0 && (
+            <section className="frm-liste" aria-label="Mes formations">
+              <div className="frm-liste-entete">
+                <p className="frm-liste-titre">
+                  Mes formations{" "}
+                  <span className="frm-compte" aria-live="polite">
+                    {visibles.length === formations.length
+                      ? formations.length
+                      : `${visibles.length} sur ${formations.length}`}
+                  </span>
+                </p>
+                <div className="frm-liste-filtres">
+                  <label className="frm-recherche">
+                    <Icone nom="recherche" taille={16} />
+                    <input
+                      type="search"
+                      className="champ-saisie"
+                      placeholder="Chercher par nom"
+                      aria-label="Chercher une formation par son nom"
+                      value={recherche}
+                      autoComplete="off"
+                      onChange={(e) => setRecherche(e.target.value)}
+                    />
+                  </label>
+                  <select
+                    className="champ-saisie frm-statut"
+                    aria-label="Statut"
+                    value={statut}
+                    onChange={(e) => setStatut(e.target.value as typeof statut)}
+                  >
+                    <option value="toutes">Tous les statuts</option>
+                    <option value="en_ligne">En ligne</option>
+                    <option value="hors_ligne">Hors ligne</option>
+                  </select>
+                </div>
+              </div>
+              <div className="frm-tableau">
+                {visibles.length === 0 ? (
+                  <p className="carte-note frm-aucune">Aucune formation ne correspond.</p>
+                ) : (
+                  <table className="tableau frm-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Nom</th>
+                        <th scope="col">Prix</th>
+                        <th scope="col">Durée</th>
+                        <th scope="col">Contenu</th>
+                        <th scope="col">Statut</th>
+                        <th scope="col" className="frm-col-actions">
+                          <span className="visuellement-cache">Actions</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visibles.map((formation) => (
+                        <LigneDeFormation
+                          key={formation.id}
+                          formation={formation}
+                          onOuvrir={(vers) => ouvrir(formation.id, vers)}
+                        />
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </section>
+          )}
 
           {creation && (
             <FenetreDeCreation
               onCreee={(reponse) => {
                 ranger(reponse);
                 setCreation(false);
-                setOuverteId(reponse.formation.id);
+                ouvrir(reponse.formation.id, "curriculum");
               }}
               onFermer={() => setCreation(false)}
             />

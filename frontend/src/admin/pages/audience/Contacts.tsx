@@ -20,7 +20,7 @@ import * as f from "../../../espace/format";
 import { Bandeau, ErreurDeChargement, Squelette, Vide } from "../../../espace/composants/Interface";
 import { AjoutDAbonnes } from "../Lettre";
 import { CLE_TAGS } from "../lettre/outils";
-import { MenuDeroulant } from "./MenuDeroulant";
+import { MenuDeroulant } from "../../MenuDeroulant";
 import { TagsDuContact } from "./Tags";
 
 export interface FiltreDeTag {

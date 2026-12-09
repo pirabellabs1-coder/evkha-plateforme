@@ -225,19 +225,41 @@ async function ouvrirLaFormation(formation: FormationAdmin = FORMATION) {
   await screen.findByRole("button", { name: "Toutes les formations" });
 }
 
+/** Les onglets de la formation ouverte (décembre 2026) : la carte vit dans
+ *  le sien, qu'on ouvre s'il ne l'est pas déjà. */
+const ONGLET_DE_LA_CARTE: Record<string, string> = {
+  "Élèves": "Élèves",
+  "Séances en présentiel": "Séances",
+};
+
+function allerALOnglet(onglet: string) {
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "Sections de la formation" })).getByRole("button", {
+      name: onglet,
+    }),
+  );
+}
+
 function carte(titre: string): HTMLElement {
+  const onglet = ONGLET_DE_LA_CARTE[titre];
+  if (onglet && !screen.queryByRole("heading", { level: 2, name: titre })) allerALOnglet(onglet);
   return screen.getByRole("heading", { level: 2, name: titre }).closest("section") as HTMLElement;
 }
 
+/** Dans son onglet, la carte s'ouvre d'office ; le bouton ne sert qu'à la
+ *  rouvrir si elle a été repliée. */
+function deplierSiRepliee(titreDeCarte: string, nomDuBouton: string) {
+  const bouton = within(carte(titreDeCarte)).queryByRole("button", { name: nomDuBouton });
+  if (bouton && bouton.getAttribute("aria-expanded") !== "true") fireEvent.click(bouton);
+}
+
 async function deplierLesEleves() {
-  fireEvent.click(within(carte("Élèves")).getByRole("button", { name: "Afficher les élèves" }));
+  deplierSiRepliee("Élèves", "Afficher les élèves");
   return within(carte("Élèves")).findByRole("table");
 }
 
 async function deplierLesSeances() {
-  fireEvent.click(
-    within(carte("Séances en présentiel")).getByRole("button", { name: "Afficher les séances" }),
-  );
+  deplierSiRepliee("Séances en présentiel", "Afficher les séances");
   await waitFor(() =>
     expect(carte("Séances en présentiel").querySelector(".squelette-groupe")).toBeNull(),
   );
@@ -322,6 +344,7 @@ describe("la durée d'accès d'une formation", () => {
   it("le champ montre la durée rendue, dit ce que veut dire zéro, et ce que la fin d'accès ne ferme pas", async () => {
     await ouvrirLaFormation();
 
+    allerALOnglet("Paramètres");
     const champ = screen.getByLabelText("Durée d'accès, en mois");
     expect(champ).toHaveValue("12");
     const aide = aideContre(champ);
@@ -337,6 +360,7 @@ describe("la durée d'accès d'une formation", () => {
     );
     await ouvrirLaFormation({ ...FORMATION, duree_d_acces_mois: 0 });
 
+    allerALOnglet("Paramètres");
     const champ = screen.getByLabelText("Durée d'accès, en mois");
     expect(champ).toHaveValue("");
     saisir(champ, "6");
@@ -352,6 +376,7 @@ describe("la durée d'accès d'une formation", () => {
     );
     await ouvrirLaFormation();
 
+    allerALOnglet("Paramètres");
     const champ = screen.getByLabelText("Durée d'accès, en mois");
     saisir(champ, "");
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer la fiche" }));

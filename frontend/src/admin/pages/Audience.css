@@ -283,87 +283,10 @@
   cursor: pointer;
 }
 
-/* Le « ••• » d'une ligne : une cible de 36 px, discrète. */
-.aud-trois-points {
-  display: inline-grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--texte-doux);
-  letter-spacing: 0.1em;
-  cursor: pointer;
-}
-
-.aud-trois-points:hover,
-.aud-trois-points[aria-expanded="true"] {
-  background: var(--evkha-papier);
-  color: var(--evkha-encre);
-}
-
-/* ── Menu déroulant ──────────────────────────────────────────────────── */
-
-.aud-menu {
-  position: relative;
-  display: inline-block;
-}
-
-.aud-menu-liste {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 30;
-  min-width: 13rem;
-  margin: 0;
-  padding: var(--e-1);
-  list-style: none;
-  border: 1px solid var(--evkha-bordure);
-  border-radius: 10px;
-  background: var(--evkha-blanc);
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--evkha-encre) 14%, transparent);
-  text-align: left;
-}
-
-.aud-menu-droite {
-  right: 0;
-  left: auto;
-}
-
 /* Dans la barre du bas, le menu s'ouvre vers le haut. */
 .aud-barre .aud-menu-liste {
   top: auto;
   bottom: calc(100% + 8px);
-}
-
-.aud-menu-action {
-  display: block;
-  width: 100%;
-  min-height: 36px;
-  padding: 0 var(--e-3);
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--evkha-encre);
-  font: inherit;
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.aud-menu-action:hover:not(:disabled),
-.aud-menu-action:focus-visible {
-  background: var(--evkha-papier);
-}
-
-.aud-menu-action:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.aud-menu-danger {
-  color: var(--evkha-echec);
 }
 
 /* ── Pagination ──────────────────────────────────────────────────────── */
@@ -430,7 +353,7 @@
   color: var(--evkha-blanc);
   box-shadow: 0 16px 40px color-mix(in srgb, var(--evkha-noir) 30%, transparent);
   transform: translateX(-50%);
-  animation: aud-barre-entre 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: aud-barre-entre var(--duree-tiroir) var(--ease-sortie);
 }
 
 @keyframes aud-barre-entre {

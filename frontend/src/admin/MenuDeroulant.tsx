@@ -7,6 +7,8 @@
  * vrais boutons, rendus seulement menu ouvert. */
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
+import "./MenuDeroulant.css";
+
 export interface ActionDeMenu {
   libelle: string;
   surClic: () => void;

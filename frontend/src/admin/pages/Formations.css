@@ -31,95 +31,169 @@
   gap: var(--e-6);
 }
 
-/* ── La liste des formations ──────────────────────────────────────────────── */
+/* ── La liste des formations (tableau, décembre 2026, modèle Systeme.io) ─── */
 
-.frm-grille {
+.frm-liste {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
-  gap: var(--e-5);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: var(--e-3);
 }
 
-.frm-grille:empty {
-  display: none;
-}
-
-.frm-carte {
+.frm-liste-entete {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
-  border: 1px solid var(--evkha-bordure);
-  border-radius: var(--rayon-lg);
-  background: var(--evkha-blanc);
-  overflow: hidden;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-3);
 }
 
-.frm-carte-hors-ligne {
-  background: var(--evkha-papier);
+.frm-liste-titre {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+  margin: 0;
+  font-size: var(--t-lg);
+  font-weight: var(--graisse-titre);
+  color: var(--texte-fort);
 }
 
-/* La place de la couverture est réservée par son rapport : la carte ne saute
- * pas quand l'image arrive. */
-.frm-carte-image {
-  position: relative;
-  display: grid;
-  place-items: center;
-  aspect-ratio: 3 / 2;
+.frm-compte {
+  display: inline-block;
+  min-width: 1.75rem;
+  padding: 0 var(--e-2);
+  border-radius: 999px;
   background: var(--evkha-or-voile);
+  font-size: var(--t-xs);
+  line-height: 1.6;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.frm-liste-filtres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+.frm-recherche {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+  padding-left: var(--e-2);
+  border: 1px solid var(--evkha-bordure);
+  border-radius: var(--rayon-sm, 8px);
+  background: var(--evkha-blanc);
   color: var(--texte-doux);
 }
 
-.frm-carte-image img {
+.frm-recherche .champ-saisie {
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+}
+
+.frm-statut {
+  width: auto;
+  min-height: 38px;
+}
+
+.frm-tableau {
+  border: 1px solid var(--evkha-bordure);
+  border-radius: var(--rayon-lg);
+  background: var(--evkha-blanc);
+  overflow-x: auto;
+}
+
+/* Écran large, ou tableau passé en cartes (sous 760 px, `console.css`) :
+ * pas de défilement interne, il couperait le menu « ••• ». */
+@media (min-width: 901px), (max-width: 760px) {
+  .frm-tableau {
+    overflow: visible;
+  }
+}
+
+.frm-aucune {
+  margin: 0;
+  padding: var(--e-5);
+}
+
+.frm-table {
+  width: 100%;
+}
+
+.frm-table th {
+  font-size: var(--t-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.frm-ligne-hors-ligne {
+  background: var(--evkha-papier);
+}
+
+.frm-nom {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--e-3);
+  min-width: 16rem;
+}
+
+.frm-vignette {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 4rem;
+  aspect-ratio: 3 / 2;
+  border-radius: var(--rayon-xs, 6px);
+  background: var(--evkha-or-voile);
+  color: var(--texte-doux);
+  overflow: hidden;
+}
+
+.frm-vignette img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.frm-fanion {
-  position: absolute;
-  top: var(--e-3);
-  left: var(--e-3);
+.frm-nom-texte {
+  display: grid;
+  gap: var(--e-1);
+  min-width: 0;
 }
 
-.frm-carte-corps {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--e-3);
-  padding: var(--e-5);
-}
-
-.frm-carte-titre {
+.frm-ligne-titre {
   margin: 0;
-  font-size: var(--t-md);
+  font-size: var(--t-base);
   font-weight: var(--graisse-titre);
   line-height: 1.3;
+}
+
+.frm-lien {
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--texte-fort);
+  font: inherit;
+  text-align: left;
   overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
-.frm-mesures {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--e-3) var(--e-4);
-  margin: 0;
+.frm-lien:hover {
+  text-decoration: underline;
 }
 
-.frm-mesures dt {
-  font-size: var(--t-xs);
-  font-weight: var(--graisse-forte);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--texte-tenu);
+.frm-cellule-courte {
+  white-space: nowrap;
 }
 
-.frm-mesures dd {
-  margin: 0;
-  font-weight: var(--graisse-titre);
-  font-variant-numeric: tabular-nums;
-  color: var(--texte-fort);
+.frm-col-actions {
+  width: 3.5rem;
+  text-align: right;
+}
+
+.frm-onglets {
+  margin-bottom: 0;
 }
 
 /* Ce qui manque pour publier : le serveur le dit, l'écran le répète. Un filet
@@ -133,12 +207,6 @@
   color: var(--evkha-alerte);
   font-size: var(--t-sm);
   font-weight: var(--graisse-forte);
-}
-
-/* Le bouton reste en bas de la carte, quelle que soit la longueur du titre. */
-.frm-carte-ouvrir {
-  align-self: flex-start;
-  margin-top: auto;
 }
 
 /* ── Une formation ouverte ────────────────────────────────────────────────── */
@@ -196,19 +264,6 @@
 /* Un bouton qui attend la réponse du serveur : atteignable, mais sans effet. */
 .frm .bouton[aria-disabled="true"] {
   cursor: progress;
-}
-
-.frm-zones {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--e-6);
-  align-items: start;
-}
-
-@media (min-width: 1200px) {
-  .frm-zones {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  }
 }
 
 /* ── La fiche ─────────────────────────────────────────────────────────────── */

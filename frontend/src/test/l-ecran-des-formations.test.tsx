@@ -305,11 +305,22 @@ function erreurContre(champ: HTMLElement): string {
     .join(" ");
 }
 
-async function ouvrir(titre: string) {
+/** Ouvre une formation de la liste, sur l'onglet Curriculum ; `onglet`
+ *  passe ensuite à un autre (décembre 2026 : la fiche est en onglets). */
+async function ouvrir(titre: string, onglet?: string) {
   fireEvent.click(await screen.findByRole("button", { name: `Ouvrir la formation “${titre}”` }));
-  // La carte a quitté l'écran ; le titre est maintenant celui de la fiche.
+  // La liste a quitté l'écran ; le titre est maintenant celui de la fiche.
   await screen.findByRole("button", { name: "Toutes les formations" });
   expect(screen.getByRole("heading", { level: 2, name: titre })).toBeInTheDocument();
+  if (onglet) allerALOnglet(onglet);
+}
+
+function allerALOnglet(onglet: string) {
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "Sections de la formation" })).getByRole("button", {
+      name: onglet,
+    }),
+  );
 }
 
 function saisir(champ: HTMLElement, valeur: string) {
@@ -339,17 +350,53 @@ describe("la liste des formations", () => {
     rendre();
 
     const titre = await screen.findByRole("heading", { level: 2, name: SOCIETE.titre });
-    const societe = titre.closest("li") as HTMLElement;
+    const societe = titre.closest("tr") as HTMLElement;
     expect(within(societe).getByText("En ligne")).toBeInTheDocument();
     expect(within(societe).getByText(/^1\s?490\s?€$/)).toBeInTheDocument();
     expect(within(societe).getByText(/^18\sh$/)).toBeInTheDocument();
     expect(within(societe).queryByText(/il manque/)).toBeNull();
 
-    const pop = screen.getByRole("heading", { level: 2, name: POP.titre }).closest("li") as HTMLElement;
+    const pop = screen.getByRole("heading", { level: 2, name: POP.titre }).closest("tr") as HTMLElement;
     expect(within(pop).getByText("Hors ligne")).toBeInTheDocument();
     expect(within(pop).getByText("À fixer")).toBeInTheDocument();
     // Ce qui manque est le texte du SERVEUR (`manque`), pas une déduction.
     expect(within(pop).getByText("Pour la mettre en ligne, il manque un prix.")).toBeInTheDocument();
+  });
+
+  it("se cherche par nom et se filtre par statut, comme sur Systeme.io", async () => {
+    servirLaListe([SOCIETE, POP]);
+    rendre();
+    await screen.findByRole("heading", { level: 2, name: SOCIETE.titre });
+    expect(screen.getByText("Mes formations").textContent).toMatch(/Mes formations/);
+
+    saisir(screen.getByLabelText("Chercher une formation par son nom"), POP.titre.slice(0, 6).toLowerCase());
+    expect(screen.queryByRole("heading", { level: 2, name: SOCIETE.titre })).toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: POP.titre })).toBeInTheDocument();
+
+    saisir(screen.getByLabelText("Chercher une formation par son nom"), "");
+    fireEvent.change(screen.getByLabelText("Statut"), { target: { value: "en_ligne" } });
+    expect(screen.getByRole("heading", { level: 2, name: SOCIETE.titre })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: POP.titre })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Statut"), { target: { value: "hors_ligne" } });
+    saisir(screen.getByLabelText("Chercher une formation par son nom"), "aucune formation ne porte ce nom");
+    expect(screen.getByText("Aucune formation ne correspond.")).toBeInTheDocument();
+    // Les chiffres clés comptent toujours toutes les formations.
+    expect(chiffre("Formations")).toBe("2");
+  });
+
+  it("le menu « ••• » d'une ligne ouvre la formation sur l'onglet choisi", async () => {
+    servirLaListe([SOCIETE]);
+    rendre();
+    fireEvent.click(
+      await screen.findByRole("button", { name: `Actions pour la formation “${SOCIETE.titre}”` }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Paramètres" }));
+    await screen.findByRole("button", { name: "Toutes les formations" });
+    expect(screen.getByRole("heading", { level: 2, name: "La fiche" })).toBeInTheDocument();
+    const onglets = screen.getByRole("navigation", { name: "Sections de la formation" });
+    expect(within(onglets).getByRole("button", { name: "Paramètres" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("heading", { level: 2, name: "Le programme" })).toBeNull();
   });
 
   it("compte les modules et les leçons PRÉSENTS, pas les retirés", async () => {
@@ -393,6 +440,78 @@ describe("la liste des formations", () => {
   });
 });
 
+// ── Les onglets d'une formation ouverte (décembre 2026) ─────────────────────
+
+describe("les onglets d'une formation ouverte", () => {
+  it("une saisie de la fiche survit à un passage par le Curriculum", async () => {
+    servirLaListe([SOCIETE]);
+    rendre();
+    await ouvrir(SOCIETE.titre, "Paramètres");
+    saisir(screen.getByLabelText("Accroche"), "Une accroche pas encore enregistrée");
+    allerALOnglet("Curriculum");
+    expect(screen.getByRole("heading", { level: 2, name: "Le programme" })).toBeInTheDocument();
+    allerALOnglet("Paramètres");
+    expect(screen.getByLabelText("Accroche")).toHaveValue("Une accroche pas encore enregistrée");
+  });
+
+  it("revenir à la liste rend le focus à la ligne quittée", async () => {
+    servirLaListe([SOCIETE, POP]);
+    rendre();
+    await ouvrir(SOCIETE.titre);
+    fireEvent.click(screen.getByRole("button", { name: "Toutes les formations" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: `Ouvrir la formation “${SOCIETE.titre}”` }),
+      ),
+    );
+  });
+
+  it("un filtre qui cacherait la formation quittée s'efface : sa ligne revient, avec le focus", async () => {
+    servirLaListe([SOCIETE]);
+    const creee = uneFormation({
+      id: "f-3",
+      slug: "methode-pop",
+      titre: "Méthode P.O.P",
+      en_ligne: false,
+      publiable: false,
+      manque: ["un prix"],
+    });
+    ecouter("", () => ecriture(creee, {}, 201));
+    rendre();
+    await screen.findByRole("heading", { level: 2, name: SOCIETE.titre });
+    // Filtre « En ligne » ; la formation créée naît hors ligne.
+    fireEvent.change(screen.getByLabelText("Statut"), { target: { value: "en_ligne" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter une formation" }));
+    saisir(screen.getByLabelText("Titre de la formation"), "Méthode P.O.P");
+    fireEvent.click(screen.getByRole("button", { name: "Créer la formation" }));
+    await screen.findByRole("button", { name: "Toutes les formations" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Toutes les formations" }));
+    const ligne = await screen.findByRole("button", { name: "Ouvrir la formation “Méthode P.O.P”" });
+    await waitFor(() => expect(document.activeElement).toBe(ligne));
+    expect(screen.getByLabelText("Statut")).toHaveValue("toutes");
+  });
+
+  it("la formation suivante s'ouvre sur le Curriculum, pas sur l'onglet de la précédente", async () => {
+    servirLaListe([SOCIETE, POP]);
+    rendre();
+    await ouvrir(SOCIETE.titre, "Élèves");
+    fireEvent.click(screen.getByRole("button", { name: "Toutes les formations" }));
+    await ouvrir(POP.titre);
+    const onglets = screen.getByRole("navigation", { name: "Sections de la formation" });
+    expect(within(onglets).getByRole("button", { name: "Curriculum" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("la recherche ignore les accents", async () => {
+    servirLaListe([SOCIETE, POP]);
+    rendre();
+    await screen.findByRole("heading", { level: 2, name: POP.titre });
+    saisir(screen.getByLabelText("Chercher une formation par son nom"), "methode");
+    expect(screen.getByRole("heading", { level: 2, name: POP.titre })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: SOCIETE.titre })).toBeNull();
+  });
+});
+
 // ── 3. Créer ────────────────────────────────────────────────────────────────
 
 describe("créer une formation", () => {
@@ -423,6 +542,7 @@ describe("créer une formation", () => {
     // La fiche de la formation créée est à l'écran, telle que rendue.
     expect(await screen.findByRole("heading", { level: 2, name: "Méthode P.O.P" })).toBeInTheDocument();
     expect(recus).toEqual([{ titre: "Méthode P.O.P" }]);
+    allerALOnglet("Paramètres");
     expect(screen.getByLabelText("Titre")).toHaveValue("Méthode P.O.P");
     expect(screen.getByLabelText("Adresse publique")).toHaveValue("/formations/methode-pop");
     expect(screen.getByLabelText("Adresse publique")).toHaveAttribute("readonly");
@@ -468,7 +588,7 @@ describe("la fiche d'une formation", () => {
       }),
     );
     rendre();
-    await ouvrir(SOCIETE.titre);
+    await ouvrir(SOCIETE.titre, "Paramètres");
 
     const duree = screen.getByLabelText("Durée, en heures");
     const accroche = screen.getByLabelText("Accroche");
@@ -498,7 +618,7 @@ describe("la fiche d'une formation", () => {
       refus("Le prix ne peut pas être négatif.", "prix_negatif", "prix_cents"),
     );
     rendre();
-    await ouvrir(SOCIETE.titre);
+    await ouvrir(SOCIETE.titre, "Paramètres");
 
     const prix = screen.getByLabelText("Prix, en euros");
     expect(prix).toHaveValue("1490");
@@ -516,7 +636,7 @@ describe("la fiche d'une formation", () => {
     servirLaListe([SOCIETE]);
     const recus = ecouter("f-1/", () => ecriture(SOCIETE));
     rendre();
-    await ouvrir(SOCIETE.titre);
+    await ouvrir(SOCIETE.titre, "Paramètres");
 
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer la fiche" }));
 
@@ -955,6 +1075,8 @@ describe("rien ne s'efface, et l'écran parle comme la gérante", () => {
       screen.getByRole("button", { name: "Ajouter une leçon au module “Le statut”" }),
     );
     expect(document.body.textContent ?? "").not.toMatch(JARGON);
+    allerALOnglet("Paramètres");
+    expect(document.body.textContent ?? "").not.toMatch(JARGON);
     expect(screen.getByLabelText("Adresse publique")).toBeInTheDocument();
   });
 
@@ -1014,7 +1136,7 @@ describe("la fiche dit ce qui est", () => {
   it("la description : son aide dit qu'elle n'est pas encore affichée sur le site", async () => {
     servirLaListe([SOCIETE]);
     rendre();
-    await ouvrir(SOCIETE.titre);
+    await ouvrir(SOCIETE.titre, "Paramètres");
 
     const description = screen.getByLabelText("Description");
     expect(aideContre(description)).toMatch(/n'est pas encore affichée sur le site/);
@@ -1029,7 +1151,7 @@ describe("la fiche dit ce qui est", () => {
     expect(SOCIETE.lien_d_achat).toMatch(/^https:/);
     const recus = ecouter("f-1/", () => ecriture({ ...SOCIETE, titre: "Créer sa société" }));
     rendre();
-    await ouvrir(SOCIETE.titre);
+    await ouvrir(SOCIETE.titre, "Paramètres");
 
     expect(screen.queryByLabelText(/lien d'achat/i)).toBeNull();
     expect(document.body.textContent ?? "").not.toMatch(/lien d'achat/i);
@@ -1049,7 +1171,7 @@ describe("la fiche dit ce qui est", () => {
   it("l'image : l'aide et le sélecteur nomment les mêmes formats, GIF compris", async () => {
     servirLaListe([SOCIETE]);
     rendre();
-    await ouvrir(SOCIETE.titre);
+    await ouvrir(SOCIETE.titre, "Paramètres");
 
     const image = screen.getByLabelText("Image de la formation");
     const acceptes = (image.getAttribute("accept") ?? "").split(",");
@@ -1074,7 +1196,7 @@ describe("la fiche dit ce qui est", () => {
       return Promise.resolve(Response.json({ formation: rendue, refuses: [] }));
     });
     rendre();
-    await ouvrir(SOCIETE.titre);
+    await ouvrir(SOCIETE.titre, "Paramètres");
 
     const fichier = new File(["des octets"], "couverture.png", { type: "image/png" });
     fireEvent.change(screen.getByLabelText("Image de la formation"), { target: { files: [fichier] } });
@@ -1108,7 +1230,7 @@ describe("la fiche dit ce qui est", () => {
       return Promise.resolve(Response.json({ formation: { ...SOCIETE, accroche: "Sans image" }, refuses: [] }));
     });
     rendre();
-    await ouvrir(SOCIETE.titre);
+    await ouvrir(SOCIETE.titre, "Paramètres");
 
     saisir(screen.getByLabelText("Accroche"), "Sans image");
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer la fiche" }));
@@ -1124,7 +1246,7 @@ describe("la fiche dit ce qui est", () => {
     const rendue = { ...SOCIETE, accroche: "Nouvelle accroche" };
     ecouter("f-1/", () => ecriture(rendue));
     const client = rendre();
-    await ouvrir(SOCIETE.titre);
+    await ouvrir(SOCIETE.titre, "Paramètres");
     const cle = ["admin", "formations"];
     const avant = client.getQueryData<{ formations: FormationAdmin[] }>(cle);
     expect(avant?.formations).toEqual([SOCIETE, POP]);
@@ -1142,7 +1264,7 @@ describe("la fiche dit ce qui est", () => {
 
     // Et à l'écran : sa carte dit toujours ce qu'elle disait.
     fireEvent.click(screen.getByRole("button", { name: "Toutes les formations" }));
-    const pop = (await screen.findByRole("heading", { level: 2, name: POP.titre })).closest("li") as HTMLElement;
+    const pop = (await screen.findByRole("heading", { level: 2, name: POP.titre })).closest("tr") as HTMLElement;
     expect(within(pop).getByText("Hors ligne")).toBeInTheDocument();
     expect(within(pop).getByText("Pour la mettre en ligne, il manque un prix.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: SOCIETE.titre })).toBeInTheDocument();
@@ -1161,7 +1283,7 @@ describe("les écritures d'une même formation", () => {
       return ecriture(tenue);
     });
     rendre();
-    await ouvrir(SOCIETE.titre);
+    await ouvrir(SOCIETE.titre, "Paramètres");
 
     // Première écriture : la fiche. Elle est en vol, le serveur ne répond pas.
     saisir(screen.getByLabelText("Accroche"), "Nouvelle accroche");
@@ -1566,7 +1688,7 @@ describe("les inscrits d'une formation", () => {
     rendre();
 
     const carte = async (titre: string) =>
-      (await screen.findByRole("heading", { level: 2, name: titre })).closest("li") as HTMLElement;
+      (await screen.findByRole("heading", { level: 2, name: titre })).closest("tr") as HTMLElement;
     const lu = (element: HTMLElement) =>
       (within(element).getByText(INSCRITS).textContent ?? "").replace(/\s/g, " ");
 
@@ -1589,7 +1711,8 @@ describe("les inscrits d'une formation", () => {
     rendre();
 
     await screen.findByRole("heading", { level: 2, name: "Serveur d'avant" });
-    expect(screen.getAllByRole("listitem").length).toBeGreaterThanOrEqual(4);
+    // Une ligne par formation, en-tête compris.
+    expect(screen.getAllByRole("row").length).toBeGreaterThanOrEqual(5);
     expect(screen.queryByText(INSCRITS)).toBeNull();
   });
 
@@ -1619,7 +1742,7 @@ describe("les inscrits d'une formation", () => {
   it("la carte « La fiche » dit ce qui est repris sur le site, pas que tout y est lu", async () => {
     servirLaListe([uneFormation()]);
     rendre();
-    await ouvrir(SOCIETE.titre);
+    await ouvrir(SOCIETE.titre, "Paramètres");
 
     const fiche = screen.getByRole("heading", { level: 2, name: "La fiche" }).closest("section") as HTMLElement;
     expect(fiche).toHaveTextContent(/Le prix, les durées et le programme sont repris sur votre site/);
@@ -1725,11 +1848,15 @@ describe("la carte « Élèves » d'une formation ouverte : les accès", () => {
     HttpResponse.json({ eleves: lignes, lecons_total: 2 });
 
   function carte(): HTMLElement {
+    // La carte vit dans l'onglet « Élèves » de la formation ouverte.
+    if (!screen.queryByRole("heading", { level: 2, name: "Élèves" })) allerALOnglet("Élèves");
     return screen.getByRole("heading", { level: 2, name: "Élèves" }).closest("section") as HTMLElement;
   }
 
+  /** Dans son onglet, la carte est ouverte d'office : ne la replie pas. */
   function deplier() {
-    fireEvent.click(within(carte()).getByRole("button", { name: "Afficher les élèves" }));
+    const bouton = within(carte()).getByRole("button", { name: /les élèves$/ });
+    if (bouton.getAttribute("aria-expanded") !== "true") fireEvent.click(bouton);
   }
 
   /** Une ligne du tableau, son texte — toute espace ramenée à l'ordinaire —
@@ -1751,18 +1878,15 @@ describe("la carte « Élèves » d'une formation ouverte : les accès", () => {
     return compte;
   }
 
-  it("repliée par défaut : rien n'est lu avant l'ouverture, puis le tableau montre chaque élève", async () => {
+  it("rien n'est lu avant l'onglet Élèves ; dans l'onglet, le tableau vient sans second clic", async () => {
     const compte = await ouvrirLaCarte(eleves(OUVERT, RETIRE));
 
-    const bascule = within(carte()).getByRole("button", { name: "Afficher les élèves" });
-    expect(bascule).toHaveAttribute("aria-expanded", "false");
-    expect(document.getElementById(bascule.getAttribute("aria-controls") ?? "")).toHaveAttribute("hidden");
+    // La formation s'ouvre sur le Curriculum : la carte n'existe pas encore.
     await pause();
     expect(compte.lectures).toBe(0);
-    expect(within(carte()).queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("heading", { level: 2, name: "Élèves" })).toBeNull();
 
-    deplier();
-
+    // `carte()` passe à l'onglet « Élèves ».
     const tableau = await within(carte()).findByRole("table");
     expect(compte.lectures).toBe(1);
     expect(within(carte()).getByRole("button", { name: "Masquer les élèves" })).toHaveAttribute(
