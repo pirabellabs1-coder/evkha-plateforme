@@ -2288,3 +2288,25 @@
     min-height: 44px;
   }
 }
+
+/* Les factures (Transactions › Factures, 07/12/2026). */
+.console .fac-grille {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--e-3) var(--e-4);
+  margin-bottom: var(--e-3);
+}
+
+.console .fac-gestes,
+.console .fac-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2);
+  margin-top: var(--e-3);
+}
+
+.console .fac-actions {
+  flex-wrap: nowrap;
+  margin-top: 0;
+}

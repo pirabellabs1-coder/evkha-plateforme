@@ -8,6 +8,7 @@ distingue pas les organisations.
 from __future__ import annotations
 
 from django.urls import path
+from facturation import vues as vues_factures
 
 from . import vues_espace as vues
 
@@ -102,6 +103,12 @@ urlpatterns = [
     ),
     # Boutique : ce que le client a achete, et ce qu'il peut acheter.
     path("achats/", vues.mes_achats, name="achats"),
+    path("factures/", vues_factures.factures_espace, name="factures"),
+    path(
+        "factures/<str:facture_id>/pdf/",
+        vues_factures.facture_espace_pdf,
+        name="facture-pdf",
+    ),
     # Le depot d'un avis, rattache a l'achat qui en donne le droit.
     path(
         "achats/<str:achat_id>/avis/",

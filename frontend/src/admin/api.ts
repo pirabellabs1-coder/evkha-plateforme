@@ -138,6 +138,50 @@ export interface Evolution {
   }[];
 }
 
+/** Une facture émise par la plateforme (`facturation.vues._vue`). */
+export interface FactureEmise {
+  id: string;
+  numero: string;
+  emise_le: string;
+  client: string;
+  email: string;
+  designation: string;
+  total_ttc_cents: number;
+  total_tva_cents: number;
+  devise: string;
+  envoyee_le: string | null;
+  erreur_envoi: string;
+}
+
+export type RegimeTva = "tva_20" | "franchise" | "exoneration_formation";
+
+export interface ReglagesFacturation {
+  raison_sociale: string;
+  forme_juridique: string;
+  adresse: string;
+  siret: string;
+  rcs: string;
+  numero_tva: string;
+  email: string;
+  mentions: string;
+  regime_etudes: RegimeTva | "";
+  regime_formations: RegimeTva | "";
+  active: boolean;
+  active_le: string | null;
+  /** Ce qui empêche l'activation ; vide : tout est renseigné. */
+  manques: string[];
+  regimes: { valeur: RegimeTva; libelle: string }[];
+}
+
+export interface PaiementSansFacture {
+  id: string;
+  client: string;
+  objet: string;
+  montant_cents: number;
+  devise: string;
+  paye_le: string;
+}
+
 export interface TransactionSupervision {
   id: string;
   ouverte_le: string;
@@ -1024,6 +1068,20 @@ export const adminApi = {
   synthese: (jours = 30) => get<Synthese>("/supervision/synthese/", { jours: String(jours) }),
   evolution: (mois = 12) =>
     get<Evolution>("/supervision/evolution/", { mois: String(mois) }),
+  // ── Factures ──────────────────────────────────────────────────────────────
+  reglagesFacturation: () => get<ReglagesFacturation>("/facturation/reglages/"),
+  enregistrerReglagesFacturation: (reglages: Partial<ReglagesFacturation>) =>
+    ecrireEnJson<ReglagesFacturation>("PUT", "/facturation/reglages/", reglages),
+  factures: () =>
+    get<{ factures: FactureEmise[]; sans_facture: PaiementSansFacture[]; reglages_actifs: boolean }>(
+      "/facturation/factures/",
+    ),
+  emettreFacture: (encaissementId: string, forcer = false) =>
+    post<FactureEmise>(`/facturation/encaissements/${encaissementId}/emettre/`, { forcer }),
+  renvoyerFacture: (factureId: string) =>
+    post<FactureEmise>(`/facturation/factures/${factureId}/renvoyer/`, {}),
+  pdfDeFacture: (facture: FactureEmise) =>
+    telecharger(`/facturation/factures/${facture.id}/pdf/`, `Facture-${facture.numero}.pdf`),
   transactions: (etat = "") =>
     get<{
       transactions: TransactionSupervision[];

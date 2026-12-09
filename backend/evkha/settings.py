@@ -86,6 +86,7 @@ INSTALLED_APPS = [
     "prospection",
     "audience",
     "lettre",
+    "facturation",
 ]
 
 MIDDLEWARE = [
@@ -219,6 +220,9 @@ CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)
 #: rien du tout.
 CELERY_TASK_ROUTES = {
     "delivery.*": {"queue": "livraison"},
+    # Une facture est une minute de travail : elle ne fait pas la queue
+    # derrière une génération de quarante minutes.
+    "facturation.*": {"queue": "livraison"},
 }
 
 # Tâches périodiques (service beat du compose prod).

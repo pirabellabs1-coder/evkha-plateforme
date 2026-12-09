@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Facture {numero}</title>
+<style>
+@page {{ size: A4; margin: 18mm; }}
+body {{ font-family: "DejaVu Sans", Arial, sans-serif; font-size: 10pt; color: #1a1a1a; }}
+.tete {{ display: flex; justify-content: space-between;
+  border-bottom: 3px solid #F8C51C; padding-bottom: 12px; }}
+.marque {{ font-size: 20pt; font-weight: 700; letter-spacing: 3px; }}
+h1 {{ font-size: 16pt; margin: 0 0 4px; text-align: right; }}
+.droite {{ text-align: right; }}
+.blocs {{ display: flex; justify-content: space-between; margin: 22px 0; }}
+.bloc {{ width: 48%; }}
+.etiquette {{ font-size: 8pt; text-transform: uppercase; letter-spacing: 1px;
+  color: #666; margin-bottom: 4px; }}
+table {{ width: 100%; border-collapse: collapse; }}
+th {{ background: #F8C51C; text-align: left; font-size: 8.5pt; padding: 6px; }}
+td {{ border-bottom: 1px solid #e5e5e5; padding: 6px; vertical-align: top; }}
+.n {{ text-align: right; white-space: nowrap; }}
+.totaux {{ width: 45%; margin: 14px 0 0 auto; }}
+.totaux td:first-child {{ color: #444; }}
+.total td {{ font-weight: 700; border-bottom: 2px solid #1a1a1a; }}
+.mentions {{ margin-top: 28px; font-size: 8.5pt; color: #444; }}
+.mentions p {{ margin: 0 0 4px; }}
+</style>
+<div class="tete">
+  <div>
+    <div class="marque">EVKHA</div>
+    {vendeur_nom}<br>{vendeur_forme}<br>{vendeur_adresse}
+  </div>
+  <div class="droite">
+    <h1>FACTURE</h1>
+    N° <b>{numero}</b><br>Date : {emise_le}<br>Date de l'opération et du paiement : {payee_le}
+  </div>
+</div>
+<div class="blocs">
+  <div class="bloc">
+    <div class="etiquette">Émetteur</div>
+    SIRET : {siret}<br>{rcs}{tva_vendeur}{vendeur_email}
+  </div>
+  <div class="bloc">
+    <div class="etiquette">Client</div>
+    <b>{client_nom}</b>{client_adresse}{client_pays}
+  </div>
+</div>
+<table>
+  <tr><th>Désignation</th><th class="n">Qté</th><th class="n">Prix unitaire HT</th>
+    <th class="n">TVA</th><th class="n">Total TTC</th></tr>
+  {lignes}
+</table>
+<table class="totaux">
+  <tr><td>Total HT</td><td class="n">{total_ht}</td></tr>
+  {ligne_tva}
+  <tr class="total"><td>Total TTC</td><td class="n">{total_ttc}</td></tr>
+  <tr><td>Montant réglé</td><td class="n">{total_ttc}</td></tr>
+</table>
+<div class="mentions">{mentions}</div>
+</html>

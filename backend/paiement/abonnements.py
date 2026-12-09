@@ -34,6 +34,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
+from facturation.client import client_depuis_stripe
 
 from monitoring.models import IncidentSeverity, OperationalIncident
 from organisations import services
@@ -560,6 +561,26 @@ def _crediter_l_achat(session: dict[str, Any]) -> str:
     )
     if verse is None:
         return "achat deja credite"
+    # Une recette, comme les trois autres achats : sans elle, cette vente
+    # n'avait ni place au chiffre d'affaires ni facture (relecture du
+    # 09/12/2026).
+    from django.utils import timezone  # noqa: PLC0415
+
+    from organisations.models import Encaissement  # noqa: PLC0415
+
+    montant = int(session.get("amount_total") or 0)
+    if montant > 0:
+        Encaissement.objects.get_or_create(
+            reference_facture=reference,
+            defaults={
+                "organisation": organisation,
+                "formule_code": f"credits:{quantite}",
+                "montant_cents": montant,
+                "devise": str(session.get("currency") or "eur").upper()[:3],
+                "paye_le": timezone.now(),
+                "client_facturation": client_depuis_stripe(session),
+            },
+        )
     return f"{quantite} credits achetes"
 
 
@@ -635,6 +656,7 @@ def _enregistrer_l_encaissement(facture: dict[str, Any], abonnement: Any) -> Non
                 "devise": str(facture.get("currency") or "eur").upper()[:3],
                 "reference_abonnement": _abonnement_stripe_de_la_facture(facture),
                 "paye_le": paye_le,
+            "client_facturation": client_depuis_stripe(facture),
             },
         )
     except Exception as erreur:  # noqa: BLE001
@@ -833,6 +855,25 @@ def _signaler_un_paiement_repris(
     }
 
     achat = formations.achat_de_l_intention(intention)
+    from organisations.models import Encaissement  # noqa: PLC0415
+
+    reference_facturee = (
+        achat.reference_paiement if achat is not None else str(objet.get("invoice") or "")
+    )
+    facturee = (
+        Encaissement.objects.filter(reference_facture=reference_facturee)
+        .select_related("facture")
+        .first()
+        if reference_facturee
+        else None
+    )
+    numero = getattr(getattr(facturee, "facture", None), "numero", "") if facturee else ""
+    if numero:
+        details["facture"] = numero
+        details["avoir"] = (
+            f"La facture {numero} a été émise pour ce paiement : établissez un avoir "
+            "qui l'annule (une facture émise ne se supprime pas)."
+        )
     if achat is not None:
         details.update(
             achat=achat.id,

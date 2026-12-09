@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { adminApi, type TransactionSupervision } from "../api";
 import { Icone } from "../icones";
+import { SectionFactures } from "./factures/Factures";
 import * as f from "../../espace/format";
 import {
   Bandeau,
@@ -233,6 +234,8 @@ export function TransactionsAdmin() {
           </div>
         )}
       </Carte>
+
+      <SectionFactures />
     </>
   );
 }

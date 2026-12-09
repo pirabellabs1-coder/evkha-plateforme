@@ -275,3 +275,26 @@ def _solde_initial(abonne: Abonne) -> int:
             type=TypeMouvement.ACHAT,
         )
     )
+
+
+@pytest.mark.django_db
+def test_un_achat_de_credits_fait_une_recette_une_seule_fois() -> None:
+    """Relecture du 09/12/2026 : ce quatrième achat n'écrivait aucun
+    `Encaissement` — ni chiffre d'affaires, ni facture. Rejoué, il n'en
+    écrit toujours qu'un."""
+    from paiement import abonnements
+
+    from organisations.models import Encaissement
+
+    abonne = Abonne()
+    session = _session(quantite=2)
+    session["metadata"]["organisation_id"] = str(abonne.organisation.id)
+    session["customer_details"] = {"name": "SARL Test", "address": {"city": "Lille"}}
+
+    for _ in range(2):
+        abonnements._crediter_l_achat(session)
+
+    recette = Encaissement.objects.get(reference_facture="cs_test_1")
+    assert recette.montant_cents == PRIX_DU_CREDIT * 2
+    assert recette.formule_code == "credits:2"
+    assert recette.client_facturation["nom"] == "SARL Test"

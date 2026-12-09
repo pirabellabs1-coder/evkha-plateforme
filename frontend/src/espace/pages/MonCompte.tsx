@@ -27,6 +27,7 @@ import { ErreurApi, espaceApi } from "../api";
 import { CLE_MOI, useMoi } from "../useMoi";
 import * as f from "../format";
 import { Bandeau, Carte, Champ, Squelette } from "../composants/Interface";
+import { MesFactures } from "../composants/MesFactures";
 
 const VIDE = { actuel: "", nouveau: "", confirmation: "" };
 const ADRESSE_VIDE = { motDePasse: "", nouvelle: "" };
@@ -470,6 +471,8 @@ export function MonCompte() {
           </div>
         </form>
       </Carte>
+
+      <MesFactures />
     </>
   );
 }

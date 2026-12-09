@@ -20,6 +20,7 @@ from typing import Any
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from facturation.client import client_depuis_stripe
 
 from catalog.models import AchatProduit, ProduitBoutique
 from organisations import courriels, identifiants
@@ -91,6 +92,7 @@ def enregistrer_la_recette(
             "montant_cents": montant,
             "devise": str(session.get("currency") or "eur").upper()[:3],
             "paye_le": timezone.now(),
+            "client_facturation": client_depuis_stripe(session),
         },
     )
 

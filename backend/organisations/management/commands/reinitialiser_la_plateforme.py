@@ -54,6 +54,17 @@ class Command(BaseCommand):
 
     def handle(self, *args: Any, **options: Any) -> None:
         demande = os.environ.get("EVKHA_REINITIALISER", "").strip()
+        from facturation.models import Facture  # noqa: PLC0415
+
+        if demande and Facture.objects.exists():
+            # Des factures se conservent dix ans : on ne les efface pas, et on
+            # ne lève pas non plus — cette commande est reliée au démarrage par
+            # un `&&`, une erreur empêcherait le conteneur de démarrer.
+            self.stdout.write(self.style.WARNING(
+                "Remise à zéro REFUSÉE : des factures ont été émises, elles se "
+                "conservent. Retirez EVKHA_REINITIALISER de l'environnement."
+            ))
+            return
         if not demande:
             return
 

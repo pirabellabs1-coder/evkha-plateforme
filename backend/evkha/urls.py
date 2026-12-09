@@ -6,6 +6,7 @@ from django.http import HttpRequest, JsonResponse
 from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 from django.views.static import serve
+from facturation.vues import facture_publique
 from lettre import vues_publiques as lettre_publique
 from paiement.vues import webhook as stripe_webhook
 from prospection.vues_publiques import desinscription, webhook_brevo, webhook_resend
@@ -62,6 +63,8 @@ urlpatterns = [
         name="lettre-desinscription",
     ),
     # Mesure des ouvertures et des clics de la lettre (`lettre/suivi.py`).
+    # La facture envoyée au client : un lien signé, valable un an.
+    path("f/<str:jeton>/<str:nom>", facture_publique, name="facture-publique"),
     path("l/o/<str:jeton>/", lettre_publique.ouverture, name="lettre-ouverture"),
     path("l/c/<str:jeton>/", lettre_publique.clic, name="lettre-clic"),
     # Dashboard API — consomme par le frontend TanStack (phase 6).

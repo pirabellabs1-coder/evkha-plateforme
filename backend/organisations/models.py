@@ -886,6 +886,9 @@ class Encaissement(UUIDModel):
     reference_facture = models.CharField(max_length=160, unique=True)
     reference_abonnement = models.CharField(max_length=160, blank=True)
     paye_le = models.DateTimeField()
+    #: Nom et adresse de facturation saisis au paiement (Stripe les demande),
+    #: recopiés dans la facture (`facturation`). Vide pour un paiement ancien.
+    client_facturation = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ["-paye_le"]

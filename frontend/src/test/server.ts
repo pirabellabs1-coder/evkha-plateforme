@@ -54,6 +54,10 @@ export const handlers = [
   ),
 
   http.get(`${DASH}/incidents/`, () => HttpResponse.json([])),
+  // Les factures (section de la page Transactions) : vides par défaut.
+  http.get(`${DASH}/facturation/factures/`, () =>
+    HttpResponse.json({ factures: [], sans_facture: [], reglages_actifs: false }),
+  ),
 
   http.get(`${DASH}/jobs/:id/`, ({ params }) =>
     HttpResponse.json({

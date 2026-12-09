@@ -142,6 +142,8 @@ def creer_session_de_paiement(
     try:
         session: Any = stripe.checkout.Session.create(
             api_key=cle_secrete(),
+            # Nom et adresse de facturation : la facture EVKHA les reprend.
+            billing_address_collection="required",
             mode="subscription",
             line_items=[{"price": tarif, "quantity": 1}],
             client_reference_id=str(organisation.id),
@@ -231,6 +233,8 @@ def creer_paiement_de_credits(
     try:
         session: Any = stripe.checkout.Session.create(
             api_key=cle_secrete(),
+            # Nom et adresse de facturation : la facture EVKHA les reprend.
+            billing_address_collection="required",
             mode="payment",
             line_items=[{
                 "price_data": {
@@ -325,6 +329,8 @@ def creer_paiement_de_livrable(
     try:
         session: Any = stripe.checkout.Session.create(
             api_key=cle_secrete(),
+            # Nom et adresse de facturation : la facture EVKHA les reprend.
+            billing_address_collection="required",
             mode="payment",
             line_items=[{
                 "price_data": {
@@ -410,6 +416,8 @@ def creer_paiement_de_produit(
     try:
         session: Any = stripe.checkout.Session.create(
             api_key=cle_secrete(),
+            # Nom et adresse de facturation : la facture EVKHA les reprend.
+            billing_address_collection="required",
             mode="payment",
             line_items=[{
                 "price_data": {
@@ -498,6 +506,8 @@ def creer_paiement_de_formation(
     try:
         session: Any = stripe.checkout.Session.create(
             api_key=cle_secrete(),
+            # Nom et adresse de facturation : la facture EVKHA les reprend.
+            billing_address_collection="required",
             mode="payment",
             line_items=[{
                 "price_data": {

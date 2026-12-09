@@ -698,7 +698,37 @@ export interface Membre {
 
 // ── Appels ──────────────────────────────────────────────────────────────────
 
+/** Une facture émise par la plateforme (`facturation.vues._vue`). */
+export interface FactureEmise {
+  id: string;
+  numero: string;
+  emise_le: string;
+  client: string;
+  email: string;
+  designation: string;
+  total_ttc_cents: number;
+  total_tva_cents: number;
+  devise: string;
+  envoyee_le: string | null;
+  erreur_envoi: string;
+}
+
+/** Un PDF de l'espace (facture) : même jeton que `appel`, mais un fichier. */
+async function fichier(chemin: string, nomDeRepli: string): Promise<{ blob: Blob; nom: string }> {
+  const valeur = jeton.lire();
+  const reponse = await fetch(`${BASE}/api/espace${chemin}`, {
+    headers: valeur ? { Authorization: `Bearer ${valeur}` } : {},
+  });
+  if (!reponse.ok) {
+    throw new ErreurApi("Le fichier n'a pas pu être téléchargé. Réessayez.", reponse.status);
+  }
+  return { blob: await reponse.blob(), nom: nomDeRepli };
+}
+
 export const espaceApi = {
+  factures: () => appel<{ factures: FactureEmise[] }>("/factures/"),
+  pdfDeFacture: (facture: FactureEmise) =>
+    fichier(`/factures/${facture.id}/pdf/`, `Facture-${facture.numero}.pdf`),
   connexion: (email: string, mot_de_passe: string) =>
     appel<{ jeton: string; expire_le: string }>("/connexion/", {
       method: "POST",

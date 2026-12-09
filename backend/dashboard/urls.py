@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from django.urls import path
+from facturation import vues as factures
 
 from . import (
     actions,
@@ -37,6 +38,24 @@ urlpatterns = [
         name="audience-contact-tags",
     ),
     # La lettre d'information (26/11/2026) : rédiger, programmer, automatiser.
+    # Factures émises par la plateforme (07/12/2026).
+    path("facturation/reglages/", factures.reglages, name="facturation-reglages"),
+    path("facturation/factures/", factures.factures_admin, name="facturation-factures"),
+    path(
+        "facturation/factures/<str:facture_id>/pdf/",
+        factures.facture_admin_pdf,
+        name="facturation-facture-pdf",
+    ),
+    path(
+        "facturation/factures/<str:facture_id>/renvoyer/",
+        factures.renvoyer_admin,
+        name="facturation-renvoyer",
+    ),
+    path(
+        "facturation/encaissements/<str:encaissement_id>/emettre/",
+        factures.emettre_admin,
+        name="facturation-emettre",
+    ),
     path("lettre/", lettre.resume, name="lettre-resume"),
     path("lettre/lettres/", lettre.lettres, name="lettre-lettres"),
     path("lettre/lettres/<str:lettre_id>/", lettre.lettre, name="lettre-lettre"),
