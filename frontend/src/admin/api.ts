@@ -182,6 +182,39 @@ export interface PaiementSansFacture {
   paye_le: string;
 }
 
+/** Une commande livrée dont le client attend, peut-être, le livrable suivant
+ *  (`dashboard.supervision.suites_a_proposer`). `apercu` est le courriel mot
+ *  pour mot : c'est lui qui part si la gérante envoie. */
+export interface SuiteAProposer {
+  id: string;
+  organisation: string;
+  projet: string;
+  contact: string;
+  livre: string;
+  livre_libelle: string;
+  livre_le: string;
+  propose: string;
+  propose_libelle: string;
+  apercu: {
+    sujet: string;
+    titre: string;
+    phrases: string[];
+    bouton: string;
+    pied: string;
+    /** Renvoyée à l'envoi : le serveur refuse si le message a changé. */
+    empreinte: string;
+  };
+}
+
+/** Un envoi réservé puis arrêté en route : on ne sait pas s'il est parti. */
+export interface SuiteInterrompue {
+  id: string;
+  contact: string;
+  organisation: string;
+  propose_libelle: string;
+  depuis: string;
+}
+
 export interface TransactionSupervision {
   id: string;
   ouverte_le: string;
@@ -1093,6 +1126,16 @@ export const adminApi = {
         encaisse_cents: number;
       };
     }>("/supervision/transactions/", etat ? { etat } : undefined),
+  suitesAProposer: () =>
+    get<{ suites: SuiteAProposer[]; delai_jours: number; interrompues: SuiteInterrompue[] }>(
+      "/supervision/suites/",
+    ),
+  envoyerLaSuite: (id: string, empreinte: string) =>
+    post<{ envoyee_le: string }>(`/supervision/suites/${id}/envoyer/`, { empreinte }),
+  ecarterLaSuite: (id: string, empreinte: string) =>
+    post<{ ecartee: boolean }>(`/supervision/suites/${id}/ecarter/`, { empreinte }),
+  reprendreLaSuite: (id: string) =>
+    post<{ reprise: boolean }>(`/supervision/suites/${id}/reprendre/`, {}),
   relancerLaTransaction: (id: string) =>
     post<{ relances: number }>(`/supervision/transactions/${id}/relancer/`, {}),
   livrables: () =>

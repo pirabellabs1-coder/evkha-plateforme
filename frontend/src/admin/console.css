@@ -2310,3 +2310,43 @@
   flex-wrap: nowrap;
   margin-top: 0;
 }
+
+/* Le livrable suivant à proposer (`pages/SuitesAProposer.tsx`) : l'aperçu
+ * du courriel, présenté comme une feuille, pour qu'on le lise comme le client
+ * le lira. */
+.suite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-1);
+  justify-content: flex-end;
+}
+
+.suite-apercu {
+  display: grid;
+  gap: var(--e-2);
+  justify-items: start;
+}
+
+.suite-apercu-corps {
+  width: 100%;
+  max-width: 36rem;
+  padding: var(--e-3);
+  border: 1px solid var(--console-trait);
+  border-radius: var(--rayon-md);
+  background: var(--evkha-papier);
+  color: var(--texte-fort);
+  font-size: var(--t-sm);
+}
+
+.suite-apercu-corps p {
+  margin: 0 0 var(--e-2);
+}
+
+.suite-apercu-bouton {
+  display: inline-block;
+  padding: var(--e-1) var(--e-3);
+  border-radius: var(--rayon-sm);
+  background: var(--evkha-or);
+  color: var(--texte-sur-or);
+  font-weight: var(--graisse-forte);
+}

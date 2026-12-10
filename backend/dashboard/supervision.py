@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 from django.db.models import Count, Q, Sum
 from django.http import HttpRequest, JsonResponse
@@ -574,6 +575,270 @@ def relancer_la_transaction(
     tentative.relancee_le = timezone.now()
     tentative.save(update_fields=["relances", "relancee_le", "updated_at"])
     return _json({"relances": tentative.relances})
+
+
+# ── Le livrable suivant, proposé après une livraison ─────────────────────────
+
+
+def _suite_en_json(trouvee: Any) -> dict[str, Any]:
+    from orders import suites
+    from organisations import courriels
+
+    commande = trouvee.commande
+    texte = suites.message(trouvee)
+    return {
+        "id": str(commande.id),
+        "organisation": (
+            commande.organisation.raison_sociale if commande.organisation else ""
+        ),
+        "projet": commande.projet.nom if commande.projet else "",
+        "contact": trouvee.destinataire,
+        "livre": trouvee.livre,
+        "livre_libelle": suites._libelle(trouvee.livre),
+        "livre_le": trouvee.livre_le.isoformat(),
+        "propose": trouvee.propose,
+        "propose_libelle": suites._libelle(trouvee.propose),
+        # L'aperçu : ce que le client lira, mot pour mot.
+        "apercu": {
+            "sujet": texte.sujet,
+            "titre": texte.titre,
+            "phrases": texte.phrases,
+            "bouton": texte.bouton,
+            "pied": courriels.TEXTE_D_ARRET,
+            # Renvoyée à l'envoi : si le message a changé depuis la lecture,
+            # rien ne part (`suites.empreinte_du_message`).
+            "empreinte": suites.empreinte_du_message(texte, trouvee.destinataire),
+        },
+    }
+
+
+@require_http_methods(["GET"])
+def suites_a_proposer(request: HttpRequest) -> JsonResponse:
+    """Les commandes livrées dont le client attend, peut-être, le livrable suivant.
+
+    Rien ne part d'ici : l'écran montre l'aperçu, la gérante envoie ou écarte.
+    """
+    from django.utils import timezone
+
+    from orders import suites
+
+    maintenant = timezone.now()
+    trouvees = suites.candidates(maintenant)
+    return _json({
+        "suites": [_suite_en_json(t) for t in trouvees],
+        "delai_jours": suites.DELAI_MINIMUM.days,
+        # Arrêtés en route : ni envoyés, ni en échec. Dits ici, sinon ils
+        # disparaîtraient en silence (règle 1).
+        "interrompues": [
+            {
+                "id": str(suite.commande_id),
+                "contact": suite.destinataire,
+                "organisation": (
+                    suite.commande.organisation.raison_sociale
+                    if suite.commande.organisation
+                    else ""
+                ),
+                "propose_libelle": suites._libelle(suite.livrable_propose),
+                "depuis": suite.updated_at.isoformat(),
+            }
+            for suite in suites.interrompues(maintenant)
+        ],
+    })
+
+
+def _candidate_lue(
+    request: HttpRequest, commande_id: UUID
+) -> tuple[Any, Any, JsonResponse | None]:
+    """À appeler dans une transaction : la proposition verrouillée, son
+    message, et la preuve que c'est celui que la gérante a lu.
+
+    Pour l'envoi ET pour l'écart : écarter un aperçu périmé retirerait pour
+    toujours, au projet, un livrable que personne n'a vu proposer.
+    """
+    from orders import suites
+
+    from .actions import _corps
+
+    lue = str(_corps(request).get("empreinte") or "")
+    if not lue:
+        return None, None, _json(
+            {"error": "Aperçu manquant : relisez le message avant de décider."}, 400
+        )
+    trouvee, refus = _verrouiller_la_candidate(commande_id)
+    if refus is not None:
+        return None, None, refus
+    texte = suites.message(trouvee)
+    if suites.empreinte_du_message(texte, trouvee.destinataire) != lue:
+        return None, None, _json(
+            {
+                "error": "Le message a changé depuis que vous l'avez lu. "
+                "Relisez le nouvel aperçu."
+            },
+            409,
+        )
+    return trouvee, texte, None
+
+
+def _verrouiller_la_candidate(commande_id: UUID) -> tuple[Any, JsonResponse | None]:
+    """La commande, verrouillée, et SA proposition recalculée maintenant.
+
+    Recalculée : entre l'affichage et le clic, le client a pu commander,
+    refuser ou se désinscrire. Verrouillée : deux clics ne font qu'un envoi.
+    """
+    from django.utils import timezone
+
+    from orders import suites
+    from orders.models import Order
+
+    commande = (
+        Order.objects.select_for_update()
+        .filter(id=commande_id)
+        .first()
+    )
+    if commande is None:
+        return None, _json({"error": "Commande inconnue."}, 404)
+    trouvee = suites.candidate(commande, timezone.now())
+    if trouvee is None:
+        return None, _json(
+            {
+                "error": "Cette proposition n'est plus d'actualité : déjà "
+                "traitée, livrable déjà commandé, ou client qui ne souhaite "
+                "plus en recevoir."
+            },
+            409,
+        )
+    return trouvee, None
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def envoyer_la_suite(request: HttpRequest, commande_id: UUID) -> JsonResponse:
+    """Envoie la proposition du livrable suivant, telle que l'aperçu la montre.
+
+    Trois temps, et pas une seule transaction autour de l'envoi :
+
+    1. **Réserver** (transaction courte) : la commande est verrouillée, la
+       proposition recalculée, comparée à l'aperçu lu (`empreinte`), et la
+       ligne `SuiteProposee` ENREGISTRÉE avec son jeton. Un courriel parti
+       porte donc toujours un lien de refus qui marche — même si le
+       processus s'arrête juste après l'envoi.
+    2. **Envoyer**, hors transaction : l'incident qu'ouvre un échec
+       (`courriels._envoyer`) n'est jamais annulé avec elle.
+    3. **Constater** : envoyée, ou en échec — la ligne reste, avec le même
+       jeton pour le prochain essai, et la proposition revient en liste.
+    """
+    from django.db import transaction
+    from django.utils import timezone
+
+    from audience.adresses import adresse_normalisee
+    from orders import suites
+    from orders.models import SuiteProposee
+    from organisations import courriels
+
+    try:
+        with transaction.atomic():
+            trouvee, texte, refus = _candidate_lue(request, commande_id)
+            if refus is not None:
+                return refus
+            en_echec = SuiteProposee.objects.filter(
+                commande=trouvee.commande, echouee_le__isnull=False
+            ).first()
+            if en_echec is not None and adresse_normalisee(
+                en_echec.destinataire
+            ) != adresse_normalisee(trouvee.destinataire):
+                # Le premier courriel est peut-être parti malgré l'erreur, et
+                # son lien de refus vaut pour l'ANCIENNE adresse. Le reprendre
+                # vers la nouvelle rendrait ce lien faux.
+                return _json(
+                    {
+                        "error": "L'adresse du client a changé depuis l'échec "
+                        "de l'envoi. Écartez cette proposition plutôt que de "
+                        "la renvoyer."
+                    },
+                    409,
+                )
+            # Une ligne en échec est reprise telle quelle : même jeton, donc
+            # même lien de refus que dans un courriel parti malgré l'erreur.
+            suite, _ = SuiteProposee.objects.update_or_create(
+                commande=trouvee.commande,
+                defaults={
+                    "livrable_propose": trouvee.propose,
+                    "destinataire": trouvee.destinataire,
+                    "envoyee_le": None,
+                    "ecartee_le": None,
+                    "echouee_le": None,
+                },
+            )
+            # Calculé AVANT de valider la réservation : s'il est impossible,
+            # la ligne est annulée avec la transaction et rien n'est bloqué.
+            lien = suites.lien_d_arret(suite)
+    except suites.LienImpossible as erreur:
+        return _json({"error": str(erreur)}, 503)
+
+    envoye = courriels.proposer_la_suite(
+        destinataire=trouvee.destinataire, message=texte, lien_d_arret=lien
+    )
+    if not envoye:
+        suite.echouee_le = timezone.now()
+        suite.save(update_fields=["echouee_le", "updated_at"])
+        return _json(
+            {"error": "Le courriel n'a pas pu être envoyé. Voir les incidents."},
+            503,
+        )
+    suite.envoyee_le = timezone.now()
+    suite.save(update_fields=["envoyee_le", "updated_at"])
+    return _json({"envoyee_le": suite.envoyee_le.isoformat()})
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def ecarter_la_suite(request: HttpRequest, commande_id: UUID) -> JsonResponse:
+    """Retire la proposition de la liste, sans rien envoyer — celle que
+    l'aperçu lu montrait, pas une autre recalculée depuis."""
+    from django.db import transaction
+    from django.utils import timezone
+
+    from orders.models import SuiteProposee
+
+    with transaction.atomic():
+        trouvee, _, refus = _candidate_lue(request, commande_id)
+        if refus is not None:
+            return refus
+        # `update_or_create` : une proposition en échec peut être écartée.
+        SuiteProposee.objects.update_or_create(
+            commande=trouvee.commande,
+            defaults={
+                "livrable_propose": trouvee.propose,
+                "ecartee_le": timezone.now(),
+                "echouee_le": None,
+            },
+        )
+    return _json({"ecartee": True})
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def reprendre_la_suite(request: HttpRequest, commande_id: UUID) -> JsonResponse:
+    """Remet en liste un envoi interrompu. La gérante a vérifié qu'il n'est
+    pas parti : la ligne passe « en échec », garde son jeton, et la
+    proposition se relit et s'envoie comme les autres."""
+    from django.db import transaction
+    from django.utils import timezone
+
+    from orders import suites
+
+    with transaction.atomic():
+        suite = (
+            suites.interrompues(timezone.now())
+            .select_for_update(of=("self",))
+            .filter(commande_id=commande_id)
+            .first()
+        )
+        if suite is None:
+            return _json({"error": "Aucun envoi interrompu pour cette commande."}, 404)
+        suite.echouee_le = timezone.now()
+        suite.save(update_fields=["echouee_le", "updated_at"])
+    return _json({"reprise": True})
 
 
 # ── Livrables : ce qui les fabrique, en lecture seule ────────────────────────

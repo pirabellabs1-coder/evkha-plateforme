@@ -16,6 +16,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminApi, type TransactionSupervision } from "../api";
 import { Icone } from "../icones";
 import { SectionFactures } from "./factures/Factures";
+import { SuitesAProposer } from "./SuitesAProposer";
 import * as f from "../../espace/format";
 import {
   Bandeau,
@@ -113,6 +114,10 @@ export function TransactionsAdmin() {
           {erreur}
         </Bandeau>
       )}
+
+      {/* Après les paniers, l'autre geste commercial à la main : proposer
+          le livrable suivant à qui vient d'en recevoir un. */}
+      <SuitesAProposer />
 
       <div className="console-segments" role="group" aria-label="Filtrer les transactions par état">
         {FILTRES.map((choix) => (

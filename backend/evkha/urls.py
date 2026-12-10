@@ -16,6 +16,7 @@ from integrations.views import (
     systeme_subscription_webhook,
     tally_intake_webhook,
 )
+from orders import vues_publiques as suites_publiques
 
 from .media import servir_media
 
@@ -62,6 +63,8 @@ urlpatterns = [
         lettre_publique.desinscription,
         name="lettre-desinscription",
     ),
+    # Refuser les propositions de livrable suivant (`orders.suites`).
+    path("s/arret/<uuid:jeton>/", suites_publiques.arret, name="suites-arret"),
     # Mesure des ouvertures et des clics de la lettre (`lettre/suivi.py`).
     # La facture envoyée au client : un lien signé, valable un an.
     path("f/<str:jeton>/<str:nom>", facture_publique, name="facture-publique"),

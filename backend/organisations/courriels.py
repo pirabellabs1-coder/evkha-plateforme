@@ -20,6 +20,10 @@ from __future__ import annotations
 
 import logging
 from html import escape
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from orders.suites import Message
 
 _log = logging.getLogger(__name__)
 
@@ -28,7 +32,13 @@ _log = logging.getLogger(__name__)
 INCIDENT_TYPE_COURRIEL = "courriel_non_envoye"
 
 
-def _envoyer(*, destinataire: str, sujet: str, corps_html: str) -> bool:
+def _envoyer(
+    *,
+    destinataire: str,
+    sujet: str,
+    corps_html: str,
+    entetes: dict[str, str] | None = None,
+) -> bool:
     """Envoie, et dit si c'est parti. Ne lève jamais.
 
     **L'échec ouvre un incident**, en plus de la ligne de journal.
@@ -52,6 +62,7 @@ def _envoyer(*, destinataire: str, sujet: str, corps_html: str) -> bool:
             subject=sujet,
             html_body=corps_html,
             attachments=(),
+            headers=entetes,
         )
     except Exception as erreur:  # noqa: BLE001 — voir l'arbitrage en tête de module
         _log.exception("Courriel non envoye a %s (%s)", destinataire, sujet)
@@ -429,6 +440,43 @@ def relancer_un_paiement(
     )
 
 
+#: La phrase qui précède le lien de refus, dite aussi dans l'aperçu.
+TEXTE_D_ARRET = "Vous ne souhaitez plus recevoir ce type de proposition ?"
+
+
+def proposer_la_suite(
+    *, destinataire: str, message: Message, lien_d_arret: str
+) -> bool:
+    """Propose le livrable suivant au client d'une commande livrée.
+
+    Le texte vient de `orders.suites.message`, le même que l'aperçu validé par
+    la gérante : ce qui part est exactement ce qu'elle a lu (règle 5). Le pied
+    porte le lien pour ne plus recevoir ces propositions — un message
+    commercial adressé à un client se refuse en un clic.
+
+    Et le même lien dans les en-têtes (RFC 8058, comme `lettre.envoi`) : les
+    messageries affichent alors « Se désabonner » à côté de l'expéditeur, et
+    leur bouton poste directement sur ce lien, que la vue publique accepte
+    en POST sans formulaire.
+    """
+    return _envoyer(
+        destinataire=destinataire,
+        entetes={
+            "List-Unsubscribe": f"<{lien_d_arret}>",
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        },
+        sujet=message.sujet,
+        corps_html=_gabarit_simple(
+            titre=message.titre,
+            phrases=message.phrases,
+            lien=message.lien,
+            bouton=message.bouton,
+            marque=True,
+            pied=(TEXTE_D_ARRET, lien_d_arret),
+        ),
+    )
+
+
 def _adresse_de_la_console() -> str:
     """L'adresse de la console d'administration, telle que la configuration la dit.
 
@@ -446,7 +494,13 @@ def _adresse_de_la_console() -> str:
 
 
 def _gabarit_simple(
-    *, titre: str, phrases: list[str], lien: str, bouton: str, marque: bool = False
+    *,
+    titre: str,
+    phrases: list[str],
+    lien: str,
+    bouton: str,
+    marque: bool = False,
+    pied: tuple[str, str] | None = None,
 ) -> str:
     """Un message SANS pied de page conditionnel, avec ou sans en-tête de marque.
 
@@ -479,6 +533,15 @@ def _gabarit_simple(
         if marque
         else ""
     )
+    # `pied` : une phrase et son lien, en petit sous le bouton — le refus
+    # d'un message commercial, qui doit être aussi simple que le message.
+    pied_html = (
+        f'<p style="margin:22px 0 0;font-size:12px;line-height:1.5;color:{_GRIS};">'
+        f'{escape(pied[0])} <a href="{escape(pied[1])}" style="color:{_GRIS};">'
+        f"Ne plus recevoir ces propositions</a></p>"
+        if pied
+        else ""
+    )
     return (
         f'<div style="font-family:Segoe UI,Helvetica,Arial,sans-serif;'
         f'background:{_COQUILLE};padding:28px 16px;">'
@@ -495,6 +558,7 @@ def _gabarit_simple(
         f"padding:12px 22px;text-decoration:none;border-radius:6px;"
         f'font-size:14px;font-weight:700;display:inline-block;">'
         f"{escape(bouton)}</a></p>"
+        f"{pied_html}"
         f"</div></div></div>"
     )
 

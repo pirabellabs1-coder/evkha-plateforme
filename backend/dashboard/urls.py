@@ -182,6 +182,22 @@ urlpatterns = [
         supervision.relancer_la_transaction,
         name="supervision-transaction-relancer",
     ),
+    path("supervision/suites/", supervision.suites_a_proposer, name="supervision-suites"),
+    path(
+        "supervision/suites/<uuid:commande_id>/envoyer/",
+        supervision.envoyer_la_suite,
+        name="supervision-suite-envoyer",
+    ),
+    path(
+        "supervision/suites/<uuid:commande_id>/ecarter/",
+        supervision.ecarter_la_suite,
+        name="supervision-suite-ecarter",
+    ),
+    path(
+        "supervision/suites/<uuid:commande_id>/reprendre/",
+        supervision.reprendre_la_suite,
+        name="supervision-suite-reprendre",
+    ),
     # Actions d'administration : elles remplacent l'usage de /admin/ Django.
     path("supervision/formules/", actions.formules, name="supervision-formules"),
     # Les annonces : redigees ici, envoyees par courriel ET affichees dans les
