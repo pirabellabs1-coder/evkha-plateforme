@@ -643,6 +643,41 @@ honorer en tête du brief, mesure `elements_nommes`). À valider au run suivant.
 
 Non envoyé, non lu par le testeur.
 
+## 11/12/2026 (soir) — second rejeu `8d7c66a6` → `43f32a49`, recherche acteur par acteur — **blocked**
+
+Même brief, hors espace, sur `5c9ec9d` : première génération réelle avec une
+requête par acteur et par lieu nommé. La lecture de la demande a relevé 20
+acteurs et 5 lieux ; 197 adresses collectées. La correction des tailles de
+marché (`195cf7c`) n'était PAS déployée pendant ce run.
+
+| Mesuré sur le `.docx` | `ea8270b1` (consignes seules) | `43f32a49` (+ recherche par acteur) |
+|---|---|---|
+| noms d'acteurs du brief absents (sur 22) | 2 (Larcier, beck-online) | 2 (Rettsinfo, JP Infonet) |
+| acteurs absents selon `mesure/` (sur 20) | non mesurable | 1 (Juri'Predis) |
+| mentions par acteur | 1 à 2 pour la plupart | 3 à 7 pour la plupart |
+| lieux nommés absents | — | 0 sur 5 |
+| « objectif » | 8 | 15, dont un « objectif de conquête » relevé par le relecteur |
+| antidumping, portage salarial | 0 | 2 |
+| sources extérieures / sans adresse | 31 / 1 | 31 / 0 |
+| motifs du gate | 10 | 13 |
+| points restants au contrôle final | 24 | 31, dont 13 sur les visuels |
+| coût | 9,28 € | 9,75 € (plafond 9,50 €) |
+
+Bloqué : même incohérence 1,2 Md€ / 1,38 Md€ qu'au run précédent, attendue
+puisque `195cf7c` n'était pas en production ; s'y ajoutent « 9,5 % contre
+8,2 % : la France progresse plus vite » (faux), huit risques annoncés dont deux
+hors registre, et des légendes de figures manquantes.
+
+Ce que ce run établit : la recherche par acteur donne de la matière (chaque
+acteur est cité plus souvent) ; elle ne réduit pas le nombre de motifs. Un run
+par variante ne départage pas l'effet de la variance : il faut le banc.
+
+Les deux comptes d'absents ne portent pas sur le même texte (`.docx` entier
+contre chapitres) ni sur la même liste (22 noms relevés à la main contre 20
+par la lecture) — écart à réduire avant de s'en servir comme critère.
+
+Non envoyé, non lu par le testeur.
+
 ## Règles de tenue du journal
 
 - On ajoute une ligne au tableau **à chaque génération réelle**, immédiatement après le rapport gate.
