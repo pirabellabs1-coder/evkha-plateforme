@@ -708,6 +708,43 @@ suite) ; visuels (11 à 13 points à chaque run) ; coût au-dessus du plafond
 
 Non envoyé, non lu par le testeur.
 
+## 12/12/2026 — quatrième rejeu `8d7c66a6` → `5b788e2e`, trois motifs levés, sept blocs rouverts — **blocked**
+
+Même brief, hors espace, sur `a17c2c9` (taux comparés à l'envers, virgule de
+milliers, canal hors fiche du CHECK INITIAL).
+
+Les trois défauts visés ont disparu : aucun `montant_non_arrondi`, aucune
+`comparaison_inversee`, CHECK INITIAL validé. Les tailles de marché tiennent
+(1,2 Md€ / 240 M€). Acteurs absents selon `mesure/` : 0 sur 20 ; lieux : 0 sur 5.
+
+Et le document est plus bloqué qu'au run précédent :
+
+| Blocs de relecture non validés | `8d7c66a6` | `ea8270b1` | `43f32a49` | `3253093a` | `5b788e2e` |
+|---|---|---|---|---|---|
+| nombre | 7 | 4 | 6 | 2 | 7 |
+| coût | 8,97 € | 9,28 € | 9,75 € | 9,64 € | 9,57 € |
+
+Les sept notes de ce run : année manquante dans quatre lignes du tableau des
+sources ; deux figures en entonnoir qui se répètent (ch. 15 et 17) ; « un socle
+de 250 clients valide le modèle » adossé au repère illustratif ; une dérivation
+du 6,9 Md€ réécrite au ch. 9 ; « printemps 2026 » et « en vigueur en 2026 »
+laissés au futur ; « à moyen terme » accolé au repère de 1,5 M€.
+
+Ce que la série de quatre rejeux établit : chaque défaut nommé et corrigé en
+code ne revient pas ; le NOMBRE de blocs non validés, lui, ne suit pas (4, 6,
+2, 7). Le relecteur de bloc trouve à chaque run de nouvelles notes, de fond
+(dates passées au futur, seuil de décision posé sur une hypothèse) comme de
+forme (colonne « Année », figure en double), et un seul « fix » non levé
+bloque la livraison. Tant que cette règle tient, corriger défaut par défaut ne
+fera pas passer le gate : c'est la politique de blocage du relecteur qu'il
+faut arbitrer, avec la cliente.
+
+Classes encore ouvertes, vues sur au moins deux runs : échéances passées
+écrites au futur sous d'autres formes que « 2 août 2026 » ; décision adossée
+au repère illustratif ; visuels (10 à 13 points) ; coût au-dessus du plafond.
+
+Non envoyé, non lu par le testeur.
+
 ## Règles de tenue du journal
 
 - On ajoute une ligne au tableau **à chaque génération réelle**, immédiatement après le rapport gate.
