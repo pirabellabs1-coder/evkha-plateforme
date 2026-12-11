@@ -678,6 +678,36 @@ par la lecture) — écart à réduire avant de s'en servir comme critère.
 
 Non envoyé, non lu par le testeur.
 
+## 11/12/2026 (nuit) — troisième rejeu `8d7c66a6` → `3253093a`, tailles de marché tenues — **blocked**
+
+Même brief, hors espace, sur `4784fd8` : première génération réelle avec le
+contrôle « un SAM déclaré sur le pays ne dépasse pas le marché du pays »
+(`195cf7c`) et la règle 8 ter du socle. Le socle a été accepté : le contrôle
+n'a pas tué le dossier.
+
+| Mesuré sur le `.docx` | `8d7c66a6` | `ea8270b1` | `43f32a49` | `3253093a` |
+|---|---|---|---|---|
+| marché national / SAM | — | 1,2 Md€ / 1,38 Md€ | 1,2 Md€ / 1,38 Md€ | 1,2 Md€ / 240 M€ |
+| motifs du gate | 17 | 10 | 13 | 5 |
+| points restants au contrôle final | — | 24 | 31 | 20, dont 11 sur les visuels |
+| noms d'acteurs absents (sur 22) | 12 | 2 | 2 | 1 (Larcier) |
+| mentions par acteur | 0 à 5 | 1 à 2 | 3 à 7 | 7 à 13, sauf Strada lex et Tirant lo Blanch (1) |
+| « objectif » | 35 | 8 | 15 | 6 |
+| antidumping, portage, défaillances | 5 | 4 | 5 | 0 |
+| Suède / Norvège | 0 / 7 | 15 / 4 | 5 / 11 | 23 / 23 |
+| coût | 8,97 € | 9,28 € | 9,75 € | 9,64 € (plafond 9,50 €) |
+
+Encore bloqué, pour cinq motifs : « 3,000 € » écrit à trois décimales dans les
+chiffres clés (ch. 9) ; « 8,2 % … supérieure à … 9,5 % » (ch. 17, déjà vu au
+run précédent sous une autre forme) ; la fiche projet ne rappelle ni la base
+de 17 acteurs ni le statut de repère des 1,5 M€ ; légendes de figures.
+
+Classes ouvertes : comparaison de deux taux écrite à l'envers (deux runs de
+suite) ; visuels (11 à 13 points à chaque run) ; coût au-dessus du plafond
+(deux runs de suite).
+
+Non envoyé, non lu par le testeur.
+
 ## Règles de tenue du journal
 
 - On ajoute une ligne au tableau **à chaque génération réelle**, immédiatement après le rapport gate.
