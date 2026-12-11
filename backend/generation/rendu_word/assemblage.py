@@ -311,7 +311,7 @@ def _tableau_de_repli(socle: Socle, demande: Graphique) -> dict[str, Any] | None
             # ses milliers avec une espace sécable et son unité en code de
             # stockage — « MEUR » sous les yeux du lecteur (26/09/2026).
             nombre_francais(valeur),
-            unite_lisible(unite),
+            unite_lisible(unite, valeur),
             str(donnee.annee or "—"),
         ])
     # Un seul arrondi par unité dans la colonne des valeurs (30/09/2026, « arrondi

@@ -22,6 +22,7 @@ from generation.tasks import run_generation_job_task
 from intake.models import IntakeSource, IntakeStatus, IntakeSubmission
 from monitoring.models import IncidentSeverity, IncidentStatus, OperationalIncident
 from orders.models import Order, OrderStatus
+from organisations.liaison import ADRESSE_DES_ESSAIS_INTERNES
 
 _MANUAL_OFFER_NAMES: dict[str, str] = {
     DeliverableType.MARKET_STUDY:      "Manuel — Étude de marché",
@@ -537,6 +538,15 @@ def job_regenerer(request: HttpRequest, job_id: str) -> JsonResponse:
     except (json.JSONDecodeError, ValueError):
         corps_requete = {}
     sans_envoi = isinstance(corps_requete, dict) and corps_requete.get("sans_envoi") is True
+    # `{"hors_espace": true}` : la reprise est une ÉPREUVE, pas un document du
+    # client. Elle part sur la fiche des essais internes, sans projet : elle
+    # n'apparaît donc dans aucun espace client, et aucun courriel ne part —
+    # il n'y a personne à qui écrire. Demandé le 11/12/2026, pour rejouer le
+    # brief du premier bêta-testeur (`8d7c66a6`) après correction des
+    # consignes et comparer les deux documents, sans rien poser chez lui.
+    hors_espace = isinstance(corps_requete, dict) and corps_requete.get("hors_espace") is True
+    if hors_espace:
+        sans_envoi = True
     # `{"memoire": true}` : la reprise passe par la mémoire de l'étude
     # (`generation/memoire/`), même quand le réglage global est coupé. C'est
     # l'épreuve réelle de la mémoire sur UN dossier, à nos frais, avant de
@@ -548,15 +558,22 @@ def job_regenerer(request: HttpRequest, job_id: str) -> JsonResponse:
     # recopiait une marque figée dans le brief : reprendre la stratégie
     # Dibitek `d319a9e5` aurait réimprimé le nom et le logo d'un autre client,
     # alors même que le correctif d'identité était en ligne.
-    projet = job.order.projet
+    projet = None if hors_espace else job.order.projet
     variables = dict(soumission.normalized_variables)
+    if hors_espace:
+        destinataire, _ = Customer.objects.get_or_create(
+            email=ADRESSE_DES_ESSAIS_INTERNES,
+            defaults={"company_name": "Essais internes EVKHA", "customer_type": CustomerType.B2B},
+        )
+    else:
+        destinataire = job.order.customer
     if projet is not None:
         from organisations.commandes import appliquer_charte_du_projet  # noqa: PLC0415
 
         variables = appliquer_charte_du_projet(variables, projet)
 
     commande = Order.objects.create(
-        customer=job.order.customer,
+        customer=destinataire,
         offer=offre,
         projet=projet,
         # L'identifiant PORTE la filiation : sans elle, un dossier repris est
@@ -564,7 +581,11 @@ def job_regenerer(request: HttpRequest, job_id: str) -> JsonResponse:
         # saura dans six mois pourquoi ce client a deux business plans.
         systeme_order_id=f"reprise-{str(job.id)[:8]}-{_uuid.uuid4().hex[:8]}",
         status=OrderStatus.WAITING_INTAKE,
-        raw_payload={"reprise_de": str(job.id), **({"sans_envoi": True} if sans_envoi else {})},
+        raw_payload={
+            "reprise_de": str(job.id),
+            **({"sans_envoi": True} if sans_envoi else {}),
+            **({"hors_espace": True} if hors_espace else {}),
+        },
     )
 
     reprise = IntakeSubmission.objects.create(

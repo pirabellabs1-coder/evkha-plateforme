@@ -73,8 +73,22 @@ _UNITE_LISIBLE: dict[str, str] = {
 }
 
 
-def unite_lisible(unite: str) -> str:
+#: Le singulier des unités qui s'accordent. En français le pluriel commence à
+#: deux : « 1 an », « 1,5 an », « 2 ans ».
+#:
+#: Étude de marché `8d7c66a6` (10/12/2026) : le socle affichait « 1 ans » au
+#: rédacteur, qui l'a recopié — « renouvelé chaque 1 ans », « cycles de 1 ans ».
+#: Le relecteur l'a relevé trois fois, et la réécriture ne pouvait rien : la
+#: faute venait de cette table, pas du texte. Deux blocs sont restés bloqués
+#: pour elle seule. Dérivé de la table du pluriel, jamais listé à part.
+def _singulier(lisible: str) -> str:
+    return lisible[:-1] if lisible.endswith("s") and lisible.isalpha() else lisible
+
+
+def unite_lisible(unite: str, valeur: float | None = None) -> str:
     """L'unité telle qu'elle doit APPARAÎTRE dans le document.
+
+    `valeur` : quand elle est donnée, l'unité s'accorde avec elle.
 
     `MdEUR` → `Md€`, `MEUR` → `M€`, `kEUR` → `k€`, `annees` → `ans`.
 
@@ -95,7 +109,11 @@ def unite_lisible(unite: str) -> str:
     if decompose is not None:
         magnitude, devise = decompose
         return f"{magnitude}{_SYMBOLE_DEVISE.get(devise, devise)}"
-    return _UNITE_LISIBLE.get(unite, unite)
+    lisible = _UNITE_LISIBLE.get(unite, unite)
+    # Sur le nombre tel qu'il sera ÉCRIT : 1,9999 s'affiche « 2 », donc « 2 ans ».
+    if valeur is not None and unite in _UNITE_LISIBLE and round(abs(valeur), 3) < 2:
+        return _singulier(lisible)
+    return lisible
 
 
 #: Les échelles qu'un business plan écrit, de la plus grande à la plus petite.
@@ -175,7 +193,7 @@ def montant_lisible(valeur: float, unite: str) -> str:
     """
     decompose = _decomposer_unite_monetaire(unite)
     if decompose is None:
-        lisible = unite_lisible(unite)
+        lisible = unite_lisible(unite, valeur)
         return f"{_nombre_francais(valeur)}{INSECABLE}{lisible}".rstrip(INSECABLE)
 
     magnitude, devise = decompose

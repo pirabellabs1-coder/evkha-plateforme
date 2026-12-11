@@ -32,6 +32,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.utils import timezone
 
+from core.dates import date_francaise
 from integrations.claude import ClaudeClient, get_claude_client  # type: ignore[attr-defined]
 
 from .coherence import (
@@ -365,11 +366,66 @@ _SYSTEM_PROMPT_CHECK = (
     "d'ajouter un sigle, un anglicisme ou un terme d'analyste. Demande au "
     "contraire de remplacer tout terme qu'un porteur de projet novice ne "
     "comprendrait pas a la premiere lecture. "
+    # Bêta-testeur, 11/12/2026, étude `8d7c66a6` : le relecteur a laissé passer
+    # un plan de lancement et « 500 clients » pour un brief qui demandait une
+    # étude exploratoire, et une échéance du 2 août 2026 présentée comme à venir
+    # dans un document du 10 décembre. Ce sont des erreurs de FOND : elles
+    # valent « fix », au même titre qu'un chiffre faux.
+    "FIDELITE A LA DEMANDE : un produit, un lancement, un nombre de clients, un "
+    "prix ou un objectif de chiffre d'affaires PRETE au client alors que sa "
+    "demande ne le porte pas est une erreur de fond — releve-la. Quand la "
+    "demande est une lecture du marche, le chiffre d'affaires vise n'est qu'un "
+    "repere illustratif pour un nouvel entrant : il ne doit ni etre appele "
+    "« l'objectif », ni fonder une recommandation. De meme, une echeance "
+    "anterieure a la DATE DU DOCUMENT et ecrite comme une etape a venir est "
+    "une erreur de fond. "
+    # Corpus relu le même jour : le relecteur réclamait des sources « pour
+    # atteindre au moins 35 » — le rédacteur ne peut pas en inventer, il en
+    # ajoutait donc hors sujet (antidumping, portage salarial), et le bloc
+    # restait bloqué. Une demande que la réécriture ne peut pas satisfaire
+    # n'est pas une consigne.
+    "NE DEMANDE QUE CE QU'UNE REECRITURE PEUT FAIRE : le redacteur n'a que le "
+    "dossier et les sources deja collectees. Ne demande jamais d'ajouter des "
+    "sources pour atteindre un nombre, ni une donnee que rien dans le dossier "
+    "ne fournit ; demande au contraire de retirer une source qui ne porte "
+    "aucun chiffre ni fait du document. "
     "Reponds toujours en JSON strict, aucun texte hors du bloc JSON."
 )
 
 
 _MAX_CONTENU_PAR_CHAPITRE = 6000  # caracteres — on tronque pour tenir dans le contexte
+
+
+#: La balise d'un graphique, telle que `chapitres.runner` l'écrit dans le
+#: contenu d'un chapitre : le type, le titre, et les IDENTIFIANTS des données
+#: de référence que le moteur de rendu ira chercher.
+_BALISE_GRAPHIQUE = re.compile(
+    r"<!--\s*graphique:(?P<type>[\w-]+)\s+titre=\"(?P<titre>.*?)\"\s+donnees=\"[^\"]*\"\s*-->"
+)
+
+
+def _sans_identifiants_de_graphique(corps: str) -> str:
+    """Le chapitre tel que le LECTEUR le verra, pour ce qui est des graphiques.
+
+    Corpus de production relu le 11/12/2026 : les trois dernières études de
+    marché (`8d7c66a6`, `5438a832`, `b41aaad4`) sont restées bloquées sur la
+    même note — « dans la balise du graphique entonnoir, remplacer les
+    variables tam,sam,som par des noms en langage simple ». Or ces noms sont
+    les identifiants du socle : le schéma du chapitre n'en accepte pas d'autres,
+    et le lecteur ne les voit jamais — il voit une figure. Le relecteur jugeait
+    notre notation de stockage, et réclamait une correction qu'aucune
+    réécriture ne peut faire (règle 2 : un motif introuvable dans le document).
+
+    On lui montre donc ce qui sera lu : qu'il y a une figure, et son titre.
+    """
+    return _BALISE_GRAPHIQUE.sub(
+        lambda m: (
+            f"[FIGURE ({m['type']}) — « {m['titre']} ». Dessinée par le moteur "
+            "de rendu à partir des données de référence : seuls ce titre et la "
+            "figure sont lus.]"
+        ),
+        corps,
+    )
 
 
 def _extrait_chapitre(chapitre: ChapterGeneration) -> str:
@@ -380,7 +436,7 @@ def _extrait_chapitre(chapitre: ChapterGeneration) -> str:
     titre d'une source et le relecteur signalait « le titre s'arrete a
     "Intelligen…" » comme un defaut du livrable. C'etait notre propre coupe.
     """
-    corps = (chapitre.content or "").strip()
+    corps = _sans_identifiants_de_graphique((chapitre.content or "").strip())
     if len(corps) <= _MAX_CONTENU_PAR_CHAPITRE:
         return corps
 
@@ -416,7 +472,10 @@ def _formater_chapitres(
         return "(aucun chapitre a contrôler pour ce bloc — CHECK sur la fiche projet uniquement)"
     parts: list[str] = []
     for chap in chapitres:
-        corps = (chap.content or "").strip() if entiers else _extrait_chapitre(chap)
+        corps = (
+            _sans_identifiants_de_graphique((chap.content or "").strip())
+            if entiers else _extrait_chapitre(chap)
+        )
         parts.append(
             f"### Chapitre {chap.chapter_number} — {chap.chapter_title}\n\n{corps}"
         )
@@ -649,6 +708,7 @@ def _construire_prompt_check(
     return (
         f"## CONTEXTE\n"
         f"Livrable : {_nom_du_livrable(job)} EVKHA (manuel Evangeline, juillet 2026).\n"
+        f"DATE DU DOCUMENT : {date_francaise(timezone.localdate())}.\n"
         f"Bloc en cours : {bloc.identifiant} — {bloc.intitule}\n"
         f"Objectif du CHECK {bloc.check_numero} : {bloc.focus}\n\n"
         f"{titre_client}\n"

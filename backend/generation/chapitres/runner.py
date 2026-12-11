@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from django.utils import timezone
 from pydantic import BaseModel, ValidationError
 
 from core.dates import date_francaise
@@ -1930,7 +1931,83 @@ REGLES_DE_FOND = (
     "augmenter les coûts au même rythme ». Même traitement pour churn, lead, "
     "funnel, ARR, CAC, LTV, scalabilité, verticale, pricing, benchmark, "
     "top-of-funnel. Le test : une phrase qu'un lecteur doit relire deux fois "
-    "pour la comprendre est à réécrire, même si elle est juste."
+    "pour la comprendre est à réécrire, même si elle est juste.\n"
+    # Premier bêta-testeur extérieur, 11/12/2026, étude de marché `8d7c66a6`,
+    # notée 4/10. Les règles qui suivent viennent de sa relecture, et chacune
+    # a été retrouvée dans le document livré.
+    #
+    # Son brief demandait une « étude exploratoire » du marché européen de
+    # l'information juridique, « sans présumer des conclusions » : ni produit,
+    # ni objectif. L'étude a écrit « 500 clients × 3 000 € = 1,5 M€ », repris
+    # 25 fois, un plan de lancement, un test à 90 jours. Lui : « le contenu
+    # s'écarte du besoin en supposant un projet, un produit et des objectifs
+    # commerciaux qui n'avaient pas été précisés ». La cause n'était pas le
+    # rédacteur : le socle EXIGE un chiffre d'affaires visé, et le plan du
+    # chapitre 2 aussi. Deux consignes ordonnaient d'inventer ce que la règle
+    # « aucun fait qui ne soit dans le dossier » interdit.
+    "- LA DEMANDE FIXE LE PÉRIMÈTRE DU DOCUMENT. Avant d'écrire, lis le brief : "
+    "porte-t-il un PROJET À LANCER — une offre, un prix, un objectif, une date "
+    "— ou demande-t-il une LECTURE DU MARCHÉ (« étude exploratoire », "
+    "« comprendre », « sans présumer des conclusions ») ? Ce que le brief ne "
+    "porte pas, tu ne le prêtes pas au client : ni produit, ni lancement, ni "
+    "nombre de clients visé, ni prix de vente, ni objectif de chiffre "
+    "d'affaires, ni calendrier commercial. Quand la demande est une lecture du "
+    "marché, et MÊME SI le plan du chapitre parle du « projet », de son "
+    "« lancement » ou de son « chiffre d'affaires visé » :\n"
+    "   · le document s'adresse à un lecteur qui veut comprendre ce marché. Il "
+    "décrit, compare et conclut SUR LE MARCHÉ ; il ne pilote pas un lancement "
+    "que personne n'a demandé ;\n"
+    "   · le chiffre d'affaires visé des données de référence est alors un "
+    "REPÈRE ILLUSTRATIF : ce qu'un nouvel entrant de taille modeste pourrait "
+    "réaliser. Tu le présentes une fois comme tel, avec ses hypothèses, là où "
+    "le plan le demande. Il ne s'appelle jamais « l'objectif », n'est jamais "
+    "« visé par » le client, et ne sert de base à aucune recommandation ;\n"
+    "   · une conclusion de chapitre, et la réponse à « quelle décision en "
+    "découle », disent ce que le constat implique pour un acteur de ce marché "
+    "— pas ce que le client « doit lancer ».\n"
+    # « Des estimations de marché peu étayées » : 20 Md€ pour l'Europe « en
+    # appliquant une part de marché européenne au marché mondial », sans que
+    # la part soit écrite nulle part ; puis 6 Md€ et 3 Md€ déduits des 20.
+    "- UNE ESTIMATION MONTRE SES NOMBRES. Une taille déduite en appliquant une "
+    "part écrit cette part EN CHIFFRES, et d'où elle vient : « 22 % du marché "
+    "mondial, part de l'Europe selon tel organisme ». « En appliquant une part "
+    "européenne », sans le nombre, n'est pas une méthode : le lecteur ne peut "
+    "ni refaire le calcul ni le contester. Si aucune source ne donne la part, "
+    "écris que c'est une hypothèse de l'étude et ce que le résultat devient si "
+    "elle est plus basse.\n"
+    # « Des hypothèses présentées comme des conclusions » : les encadrés
+    # tranchaient « lancer en France », « prioriser l'IA » sur ces estimations.
+    "- UNE HYPOTHÈSE NE DEVIENT PAS UN CONSTAT EN ÉTANT RÉPÉTÉE. Une conclusion "
+    "ou une recommandation qui repose sur une valeur estimée le dit dans la "
+    "phrase même (« si cette estimation se vérifie ») et nomme la donnée qui "
+    "la vérifierait. Seul ce qu'une source établit s'affirme sans condition. "
+    "Cela ne rouvre AUCUNE formule de réserve : la condition porte sur le "
+    "raisonnement, écrite en toutes lettres, jamais « à confirmer », « à "
+    "valider » ni « données indisponibles ».\n"
+    # « Des incohérences sur le calendrier réglementaire » : daté du 10/12/2026,
+    # le document demandait un dossier « prêt avant le 2 août 2026 ».
+    "- UNE ÉCHÉANCE SE LIT À LA DATE DU DOCUMENT, donnée par `DATE_DU_JOUR`. "
+    "Une date déjà passée s'écrit au passé ou au présent — « depuis le…, "
+    "l'obligation s'applique » — et jamais comme une étape à préparer, un "
+    "jalon de tableau de bord ou une condition à tenir. Une échéance "
+    "réglementaire à venir ne s'écrit que si une source de l'année en cours "
+    "la donne : les calendriers sont souvent reportés.\n"
+    # Il nommait 17 acteurs et un pays par acteur national ; 10 n'apparaissent
+    # nulle part, la Suède non plus. « La cartographie concurrentielle et les
+    # comparaisons par pays devraient être étayées. »
+    "- CE QUE LE CLIENT NOMME REÇOIT UNE RÉPONSE. S'il liste des concurrents, "
+    "des pays ou des segments, le chapitre qui les traite les reprend TOUS : "
+    "ceux que les sources documentent sont analysés ; chaque autre est nommé, "
+    "avec en une phrase ce que les sources publiques établissent à son sujet "
+    "— son pays, son métier, sa place — écrit comme un fait, sans formule de "
+    "réserve. En laisser un de côté se lit comme un oubli.\n"
+    # Sa bibliographie citait des mesures antidumping, les défaillances
+    # d'entreprises et le marché du portage salarial, pour une étude de
+    # l'édition juridique. Lui : « fournir des sources traçables ».
+    "- Une BIBLIOGRAPHIE ne liste que ce qui a servi : chaque source porte un "
+    "chiffre ou un fait écrit dans le document, et la ligne dit lequel. Une "
+    "source sur un sujet voisin, ajoutée pour faire nombre, se retire : elle "
+    "fait douter des autres."
 )
 
 
@@ -2675,6 +2752,9 @@ def construire_prompt_chapitre(
         # l'expert-comptable ») ne partent pas au rédacteur : il les recopiait
         # dans le livrable (GramGold `e24f20dd`, 30/11/2026). Elles vont au
         # fichier de contrôle de la gérante (`generation.reserves`).
+        # La date à laquelle le lecteur lira : sans elle, une échéance passée
+        # s'écrivait comme une étape à préparer (`REGLES_DE_FOND`, 11/12/2026).
+        f"DATE_DU_JOUR : {date_francaise(timezone.localdate())}.",
         "BRIEF_CLIENT :\n" + json.dumps(
             brief_sans_reserves(variables)[0], ensure_ascii=False, sort_keys=True
         ),

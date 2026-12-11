@@ -338,3 +338,106 @@ def test_une_reprise_ordinaire_livre_comme_avant(
     tasks._livrer(nouveau)
 
     assert envois == [str(nouveau.id)]
+
+
+# ── Une reprise d'épreuve ne se pose pas chez le client (11/12/2026) ─────────
+
+
+@pytest.mark.django_db
+def test_une_reprise_hors_espace_quitte_la_fiche_du_client(
+    client_admin: Any, dossier_epuise: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Le brief est rejoué tel quel, mais sur la fiche des essais, sans projet."""
+    from generation import tasks
+    from generation.models import GenerationJob
+    from intake.models import IntakeSubmission
+    from organisations.liaison import ADRESSE_DES_ESSAIS_INTERNES, est_un_essai_interne
+
+    monkeypatch.setattr(tasks.run_generation_job_task, "delay", lambda *a, **k: None)
+    reponse = client_admin.post(
+        f"/api/dashboard/jobs/{dossier_epuise.id}/regenerer/",
+        data=json.dumps({"hors_espace": True}),
+        content_type="application/json",
+    )
+
+    assert reponse.status_code == 202, reponse.content
+    nouveau = GenerationJob.objects.get(id=json.loads(reponse.content)["job_id"])
+    assert nouveau.order.customer.email == ADRESSE_DES_ESSAIS_INTERNES
+    assert nouveau.order.customer_id != dossier_epuise.order.customer_id
+    assert nouveau.order.projet is None
+    assert est_un_essai_interne(nouveau)
+    assert IntakeSubmission.objects.get(order=nouveau.order).normalized_variables == BRIEF_RICHE
+
+
+@pytest.mark.django_db
+def test_un_essai_interne_ne_part_jamais_par_courriel(
+    client_admin: Any, dossier_epuise: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from delivery import services
+    from delivery import tasks as envois
+    from generation import tasks
+    from generation.models import GenerationJob
+
+    monkeypatch.setattr(tasks.run_generation_job_task, "delay", lambda *a, **k: None)
+    reponse = client_admin.post(
+        f"/api/dashboard/jobs/{dossier_epuise.id}/regenerer/",
+        data=json.dumps({"hors_espace": True}),
+        content_type="application/json",
+    )
+    nouveau = GenerationJob.objects.get(id=json.loads(reponse.content)["job_id"])
+
+    assembles: list[str] = []
+    envoyes: list[str] = []
+    monkeypatch.setattr(
+        services, "assembler_sans_envoyer", lambda job: assembles.append(str(job.id))
+    )
+    monkeypatch.setattr(envois.deliver_job_task, "delay", lambda ident: envoyes.append(ident))
+    tasks._livrer(nouveau)
+
+    assert assembles == [str(nouveau.id)]
+    assert envoyes == []
+
+
+@pytest.mark.django_db
+def test_une_reprise_ordinaire_reste_chez_le_client_et_livre(
+    client_admin: Any, dossier_epuise: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Contre-épreuve : sans le drapeau, rien ne change."""
+    from delivery import tasks as envois
+    from generation import tasks
+    from generation.models import GenerationJob
+
+    monkeypatch.setattr(tasks.run_generation_job_task, "delay", lambda *a, **k: None)
+    reponse = client_admin.post(f"/api/dashboard/jobs/{dossier_epuise.id}/regenerer/")
+    nouveau = GenerationJob.objects.get(id=json.loads(reponse.content)["job_id"])
+    assert nouveau.order.customer_id == dossier_epuise.order.customer_id
+
+    envoyes: list[str] = []
+    monkeypatch.setattr(envois.deliver_job_task, "delay", lambda ident: envoyes.append(ident))
+    tasks._livrer(nouveau)
+    assert envoyes == [str(nouveau.id)]
+
+
+@pytest.mark.django_db
+def test_un_essai_interne_refuse_aussi_le_renvoi_manuel(
+    client_admin: Any, dossier_epuise: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """« Renvoyer » restait ouvert sur un essai (relecture du 11/12/2026)."""
+    from delivery.services import DeliveryError, deliver_job, send_email_for_job
+    from generation import tasks
+    from generation.models import GenerationJob, JobStatus
+
+    monkeypatch.setattr(tasks.run_generation_job_task, "delay", lambda *a, **k: None)
+    reponse = client_admin.post(
+        f"/api/dashboard/jobs/{dossier_epuise.id}/regenerer/",
+        data=json.dumps({"hors_espace": True}),
+        content_type="application/json",
+    )
+    nouveau = GenerationJob.objects.get(id=json.loads(reponse.content)["job_id"])
+    GenerationJob.objects.filter(pk=nouveau.pk).update(status=JobStatus.DONE)
+    nouveau.refresh_from_db()
+
+    with pytest.raises(DeliveryError, match="Essai interne"):
+        deliver_job(nouveau, renvoi_voulu=True)
+    with pytest.raises(DeliveryError, match="Essai interne"):
+        send_email_for_job(nouveau)

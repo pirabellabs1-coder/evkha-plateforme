@@ -106,6 +106,17 @@ def cout_en_credits(job: GenerationJob) -> int:
     return 1
 
 
+#: La fiche qui porte les reprises d'épreuve (`job_regenerer`, `hors_espace`).
+#: `.test` est un domaine réservé : aucune boîte n'existe derrière, et aucun
+#: compte client ne peut s'y ouvrir.
+ADRESSE_DES_ESSAIS_INTERNES = "essais-internes@evkha.test"
+
+
+def est_un_essai_interne(job: GenerationJob) -> bool:
+    """Le dossier appartient à la fiche des essais : il n'a aucun lecteur à qui écrire."""
+    return str(job.order.customer.email).lower() == ADRESSE_DES_ESSAIS_INTERNES
+
+
 def est_une_reprise_a_nos_frais(job: GenerationJob) -> bool:
     """La commande a-t-elle été créée par `job_regenerer` ?
 

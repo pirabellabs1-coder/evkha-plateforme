@@ -818,10 +818,18 @@ def _livrer(job: GenerationJob) -> None:
     là suffirait sinon à priver un client de son document (audit du
     11/09/2026).
     """
-    from organisations.liaison import est_une_reprise_a_nos_frais  # noqa: PLC0415
+    from organisations.liaison import (  # noqa: PLC0415
+        est_un_essai_interne,
+        est_une_reprise_a_nos_frais,
+    )
 
     brut = job.order.raw_payload if isinstance(job.order.raw_payload, dict) else {}
-    if brut.get("sans_envoi") is True and est_une_reprise_a_nos_frais(job):
+    # Un essai interne (`hors_espace`) change de fiche : la preuve « même
+    # client » ne peut pas tenir, et il n'y a de toute façon personne à qui
+    # écrire. Il s'assemble, jamais il ne s'envoie.
+    if est_un_essai_interne(job) or (
+        brut.get("sans_envoi") is True and est_une_reprise_a_nos_frais(job)
+    ):
         from delivery.services import assembler_sans_envoyer  # noqa: PLC0415
 
         assembler_sans_envoyer(job)

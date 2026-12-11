@@ -116,6 +116,10 @@ DEMANDES: list[tuple[str, str, str, str]] = [
     ("EC", "Grille de notation demandée au socle", "grille_notation", "SOCLE"),
     ("EC", "Barème reproductible (1 et 5 définis)", "note_1", "SOCLE"),
     ("EC", "Chaque concurrent noté", "`notes`", "SOCLE"),
+    # Bêta-testeur, 11/12/2026 : le socle posait un objectif de ventes pour une
+    # demande sans projet, et des tailles de marché sans la part appliquée.
+    ("BETA", "Socle : sans projet, un repère", "8 ante", "SOCLE"),
+    ("BETA", "Socle : une estimation écrit son opération", "6 quater", "SOCLE"),
     ("EC", "Indicateurs observables", "OBSERVABLES", "E"),
     ("EC", "Comparaison tarifaire", "COMPARAISON TARIFAIRE", "E"),
     ("EC", "Coût réel par profil client", "profils de", "E"),
@@ -202,6 +206,17 @@ UNIVERSELLES: list[tuple[str, str]] = [
     ("Unités lisibles", "Md€"),
     ("Nature des identifiants", "[monetaire]"),
     ("Règles de figures", "MEME NATURE"),
+    # Premier bêta-testeur extérieur, 11/12/2026 (étude `8d7c66a6`, 4/10) :
+    # ses critiques visaient l'étude de marché, la correction vaut pour les
+    # quatre livrables (règle 10 : « chaque correction propage »).
+    ("Pas de projet prêté au client", "LA DEMANDE FIXE LE PÉRIMÈTRE"),
+    ("Repère illustratif, pas un objectif", "REPÈRE ILLUSTRATIF"),
+    ("Une estimation montre ses nombres", "UNE ESTIMATION MONTRE SES NOMBRES"),
+    ("Hypothèse dite comme telle", "UNE HYPOTHÈSE NE DEVIENT PAS UN CONSTAT"),
+    ("Échéance lue à la date du document", "UNE ÉCHÉANCE SE LIT À LA DATE"),
+    ("La date du jour est transmise", "DATE_DU_JOUR :"),
+    ("Chaque acteur nommé reçoit une réponse", "CE QUE LE CLIENT NOMME"),
+    ("Bibliographie utile", "ne liste que ce qui a servi"),
 ]
 
 

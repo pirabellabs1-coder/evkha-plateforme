@@ -720,6 +720,19 @@ def generate_pdf_for_failed_job(
         raise DeliveryError(str(exc)) from exc
 
 
+def _refuser_l_envoi_d_un_essai(job: GenerationJob) -> None:
+    """Un essai interne ne s'envoie par AUCUN chemin, bouton de la console compris.
+
+    `_livrer` l'assemble sans courriel ; sans ce refus, « Renvoyer » restait
+    ouvert sur le dossier (relecture du 11/12/2026). On refuse bruyamment.
+    """
+    from organisations.liaison import est_un_essai_interne  # noqa: PLC0415
+
+    if est_un_essai_interne(job):
+        msg = "Essai interne : ce dossier se lit dans la console, il ne s'envoie pas."
+        raise DeliveryError(msg)
+
+
 def deliver_job(
     job: GenerationJob,
     *,
@@ -743,6 +756,7 @@ def deliver_job(
     if job.status != JobStatus.DONE:
         msg = f"Cannot deliver job in status {job.status}."
         raise DeliveryError(msg)
+    _refuser_l_envoi_d_un_essai(job)
 
     pdf_client = pdf_client or get_pdf_client()
     email_client = email_client or get_transactional_email_client()
@@ -994,6 +1008,7 @@ def send_email_for_job(
     if job.status != JobStatus.DONE:
         msg = f"Cannot send email for job in status {job.status}."
         raise DeliveryError(msg)
+    _refuser_l_envoi_d_un_essai(job)
 
     email_client = email_client or get_transactional_email_client()
 

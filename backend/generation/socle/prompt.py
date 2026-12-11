@@ -294,10 +294,34 @@ _REGLES = (
     "transformerait ton estimation en fait publié. Dans ce cas la donnée passe "
     "en `estimee`, tu expliques dans `libelle` d'où part le raisonnement, et "
     "`source` reste VIDE.\n"
+    # Même dossier : « nous estimons le marché européen à 20 Md€, en appliquant
+    # une part de marché européenne au marché mondial » — la part n'était écrite
+    # nulle part. Le testeur : « des estimations de marché peu étayées ».
+    "6 quater. UNE ESTIMATION ÉCRIT SON OPÉRATION. Le `libelle` d'une donnée "
+    "`estimee` donne le calcul avec ses NOMBRES : la valeur de départ, la part "
+    "ou le taux appliqué, et d'où vient cette part. « Part de l'Europe "
+    "appliquée au marché mondial » ne suffit pas ; « 22 % du marché mondial de "
+    "89 Md$, part de l'Europe selon tel organisme » se vérifie. Si aucune "
+    "source ne donne la part, écris « part retenue par hypothèse » : le "
+    "rédacteur la présentera comme telle.\n"
     "7. Deux bornes ne sont pas une valeur. Si ta donnée en donne deux, "
     "retiens la valeur du milieu dans `valeur`.{bornes}\n"
     "8. Emboîtement obligatoire : TAM ≥ SAM ≥ SOM, dans la même devise. Le "
     "SOM se calcule par le bas : transactions annuelles × panier moyen.\n"
+    # Étude de marché `8d7c66a6` (10/12/2026), notée 4/10 par un bêta-testeur :
+    # le brief demandait une étude exploratoire, sans produit ni objectif. Le
+    # socle a posé « 500 clients × 3 000 € », et vingt-deux chapitres en ont
+    # fait l'objectif du client. La règle 8 ordonnait le calcul sans dire quoi
+    # faire quand le dossier ne porte aucune activité à chiffrer.
+    "8 ante. QUAND LE DOSSIER NE PORTE AUCUN PROJET À LANCER — le client "
+    "demande une lecture du marché (« étude exploratoire », « comprendre », "
+    "« sans présumer des conclusions ») et ne donne ni offre, ni prix, ni "
+    "objectif —, le SOM n'est PAS un objectif du client : c'est un repère. "
+    "Calcule-le pour un nouvel entrant de taille modeste, et commence son "
+    "`libelle` par « Repère illustratif pour un nouvel entrant — » suivi des "
+    "hypothèses du calcul. Même chose pour le panier moyen, le nombre de "
+    "clients ou de transactions qui le composent : ce sont des hypothèses de "
+    "l'étude, `estimee`, jamais des données du client.\n"
     "8 pré. LE TAM SE DÉFINIT SUR LA ZONE OÙ LE PROJET VEND, jamais sur son "
     "pays d'immatriculation. Pose-toi la question avant tout chiffre : où ce "
     "projet encaisse-t-il son argent ? Un producteur français qui exporte vers "
