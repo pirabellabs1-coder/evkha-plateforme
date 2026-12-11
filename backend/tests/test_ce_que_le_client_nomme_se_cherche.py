@@ -143,3 +143,13 @@ def test_la_mesure_nomme_les_acteurs_et_lieux_que_le_document_tait() -> None:
 def test_la_mesure_ne_juge_pas_un_dossier_sans_liste() -> None:
     """Règle 1 : pas de liste, pas de verdict — et surtout pas « zéro absent »."""
     assert mesurer_les_elements_nommes("SOURCES WEB COLLECTÉES.\n", []) is None
+
+
+def test_la_mesure_transmet_ce_qu_elle_a_compte() -> None:
+    """Écrit ne veut pas dire transmis : le champ existait, la route le taisait."""
+    from generation.mesure import Mesure
+
+    compte = {"acteurs_nommes": 1, "acteurs_absents": ["X"], "lieux_nommes": 0,
+              "lieux_absents": []}
+    assert Mesure(elements_nommes=compte).en_dict()["elements_nommes"] == compte
+    assert Mesure().en_dict()["elements_nommes"] is None

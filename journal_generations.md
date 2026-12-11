@@ -610,6 +610,39 @@ qui a trouvé un défaut bloquant dans la première version :
 
 Non envoyé, non lu par la cliente.
 
+## 11/12/2026 — rejeu hors espace de l'étude du bêta-testeur `8d7c66a6` → `ea8270b1` — **blocked**
+
+Même brief (éditeur d'information juridique, dix-sept acteurs nommés en prose),
+rejoué sur `essais-internes@evkha.test` après le commit `cb3848e` (six règles
+de fond, socle, relecteur). La recherche acteur par acteur (`ca4b9e5`) n'était
+PAS encore déployée : ce run mesure les consignes seules.
+
+| Mesuré sur le `.docx` | `8d7c66a6` (testeur, 4/10) | `ea8270b1` |
+|---|---|---|
+| « 500 clients » | 25, comme objectif du client | 14, comme « repère illustratif » |
+| « objectif » / « lancement » | 35 / 31 | 8 / 6 |
+| noms d'acteurs du brief absents (sur 22) | 12 | 2 (Larcier, beck-online) |
+| Suède / Espagne | 0 / 0 | 15 / 0 |
+| « 2 août 2026 » écrit au futur | 12 | 0 ; « à partir d'août 2026 » reste au futur, 2 fois |
+| antidumping, portage salarial | 3 | 0 |
+| « défaillances d'entreprises » | 2 | 4 |
+| motifs du gate | 17 | 10 |
+| coût | 8,97 € | 9,28 € |
+
+Bloqué par le gate, à raison : 1,2 Md€ (édition professionnelle française)
+côtoie 1,38 Md€ (« marché accessible français et numérique ») — la partie
+dépasse le tout. Le relecteur l'a relevé dans trois blocs (A, H, J), la
+réécriture ne l'a pas levé. Restent aussi 24 points au contrôle final, dont
+7 sur les visuels et une cellule « Donnée non disponible ».
+
+Seule la PRÉSENCE des acteurs est comptée, pas la qualité de ce qui en est dit.
+L'Espagne reste absente alors que Tirant lo Blanch est cité.
+
+Réponse en code : `ca4b9e5` (une requête par acteur et par lieu nommé, liste à
+honorer en tête du brief, mesure `elements_nommes`). À valider au run suivant.
+
+Non envoyé, non lu par le testeur.
+
 ## Règles de tenue du journal
 
 - On ajoute une ligne au tableau **à chaque génération réelle**, immédiatement après le rapport gate.

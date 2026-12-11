@@ -155,6 +155,8 @@ class Mesure:
                 "figures": self.catalogue_figures, "formes": self.catalogue_formes,
             },
             "panel": self.panel,
+            # `null` : le dossier ne porte pas la liste des acteurs nommés.
+            "elements_nommes": self.elements_nommes,
         }
 
 
