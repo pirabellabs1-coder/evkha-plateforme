@@ -1986,6 +1986,16 @@ REGLES_DE_FOND = (
     "valider » ni « données indisponibles ».\n"
     # « Des incohérences sur le calendrier réglementaire » : daté du 10/12/2026,
     # le document demandait un dossier « prêt avant le 2 août 2026 ».
+    # Rejeux `43f32a49` et `3253093a` (11/12/2026) : « 8,2 %, supérieure à la
+    # croissance mondiale de 9,5 % », puis « la France progresse plus vite ».
+    "- AVANT D'ÉCRIRE « supérieur », « inférieur », « plus vite », « en "
+    "avance » ou « en retrait » entre deux nombres, COMPARE-LES. Le plus "
+    "grand des deux est celui que la phrase dit le plus grand, et la "
+    "conclusion qui suit (« marché plus dynamique ») tient à ce sens-là.\n"
+    # Rejeu `3253093a` : « 3,000 € » pour trois mille euros.
+    "- LES MILLIERS SE SÉPARENT PAR UNE ESPACE, jamais par une virgule ni un "
+    "point : « 3 000 € », pas « 3,000 € », qu'un lecteur français lit trois "
+    "euros.\n"
     "- UNE ÉCHÉANCE SE LIT À LA DATE DU DOCUMENT, donnée par `DATE_DU_JOUR`. "
     "Une date déjà passée s'écrit au passé ou au présent — « depuis le…, "
     "l'obligation s'applique » — et jamais comme une étape à préparer, un "

@@ -554,8 +554,31 @@ _ADDENDUM_CHECK_INITIAL = (
     "les chapitres s'appuieront sur lui. Ne demande ni de le retirer, ni de le "
     "sourcer, ni de le remplacer par un chiffre du client. Seul un chiffre qui "
     "n'est NI dans les reponses du client NI dans ces donnees verifiees est un "
-    "chiffre sans origine."
+    "chiffre sans origine. "
+    # Rejeu `3253093a` (11/12/2026), bloqué sur ce seul motif : « ajouter une
+    # rubrique qui mentionne la base concurrentielle de 17 acteurs » et « une
+    # phrase indiquant que le chiffre d'affaires visé n'est qu'un repère ».
+    # Les deux étaient DÉJÀ transmis à chaque chapitre — la liste en tête du
+    # brief de recherche, le statut de repère dans le libellé du socle — et le
+    # document les respectait. Le relecteur jugeait « absent » ce qu'il ne
+    # voyait pas, faute de savoir par où cela passait (règle 2).
+    "LA FICHE N'EST PAS LE SEUL CANAL : chaque chapitre recoit AUSSI les "
+    "DONNEES VERIFIEES DU DOSSIER avec leur libelle exact, et la liste "
+    "« CE QUE CHAQUE CHAPITRE RECOIT EN PLUS DE LA FICHE » quand elle figure "
+    "ci-dessus. Un element qui s'y trouve — un acteur nomme par le client, le "
+    "statut « repere illustratif » d'un chiffre — n'est PAS absent du "
+    "cadrage : ne demande jamais de l'ajouter a la fiche."
 )
+
+
+def _transmis_hors_fiche(job: GenerationJob) -> str:
+    """Ce que les chapitres reçoivent sans passer par la fiche projet."""
+    from .research import lignes_nommees_du_brief  # noqa: PLC0415
+
+    lignes = lignes_nommees_du_brief(job.research_brief or "")
+    if not lignes:
+        return ""
+    return f"## CE QUE CHAQUE CHAPITRE RECOIT EN PLUS DE LA FICHE\n{lignes}\n\n"
 
 
 def _donnees_verifiees(job: GenerationJob) -> str:
@@ -703,7 +726,9 @@ def _construire_prompt_check(
         if est_initial
         else "## CHAPITRES DU BLOC"
     )
-    verifiees = _donnees_verifiees(job) if est_initial else ""
+    verifiees = (
+        _donnees_verifiees(job) + _transmis_hors_fiche(job) if est_initial else ""
+    )
 
     return (
         f"## CONTEXTE\n"

@@ -1509,12 +1509,25 @@ class MontantNonArrondi:
     #: le rejeu du 26/09/2026 rendait « 7 369 320,354 CHF » cinq fois au
     #: chapitre 16 du BP `6c794b18` — onze motifs pour six montants.
     occurrences: int = 1
+    #: « 3 000 € » quand « 3,000 € » est un séparateur de milliers à l'anglaise.
+    #: Rejeu `3253093a` (11/12/2026), chiffres clés du chapitre 9 : le motif
+    #: demandait d'« arrondir au centime » un abonnement de trois mille euros.
+    #: Aucun arrondi ne répare cela — le défaut est resté, le dossier bloqué.
+    en_milliers: str = ""
 
     def __str__(self) -> str:
         repetition = (
             f" ({self.occurrences} occurrences dans le chapitre)"
             if self.occurrences > 1 else ""
         )
+        if self.en_milliers:
+            return (
+                f"Montant « {self.montant} » dans le chapitre « {self.titre} »"
+                f"{repetition} : la virgule y sépare les MILLIERS, à l'anglaise, "
+                "et un lecteur français y lit des millièmes. Le document écrit "
+                f"ailleurs « {self.en_milliers} » : écris-le ainsi, avec une "
+                f"espace et sans virgule. Contexte : « …{self.contexte}… »."
+            )
         return (
             f"Montant « {self.montant} » dans le chapitre « {self.titre} »"
             f"{repetition} : {self.decimales} décimales pour une monnaie qui "
@@ -1546,6 +1559,9 @@ def detecter_montants_non_arrondis(sections: Sequence[Any]) -> list[MontantNonAr
     arrive au lecteur se contrôle, pas ce qu'on a demandé).
     """
     trouves: list[MontantNonArrondi] = []
+    document = " ".join(
+        " ".join((getattr(s, "body", "") or "").split()) for s in sections
+    )
     for section in sections:
         corps = getattr(section, "body", "") or ""
         premiers: dict[str, tuple[int, str]] = {}
@@ -1571,6 +1587,97 @@ def detecter_montants_non_arrondis(sections: Sequence[Any]) -> list[MontantNonAr
                 decimales=nb_decimales,
                 contexte=contexte,
                 occurrences=compte[montant],
+                en_milliers=_lecture_en_milliers(montant, document),
+            ))
+    return trouves
+
+
+_MILLIERS_A_L_ANGLAISE_RE = re.compile(r"^(\d{1,3}),(\d{3})(\D.*)$")
+
+
+def _lecture_en_milliers(montant: str, document: str) -> str:
+    """« 3 000 € » si le document écrit AUSSI ce montant-là, sinon rien.
+
+    « 3,000 € » seul est ambigu : trois euros au millième, ou trois mille. On
+    ne tranche que sur preuve — la même somme écrite à la française ailleurs
+    dans le document (règle 2 : un motif n'affirme que ce qu'il a vu).
+    """
+    trouve = _MILLIERS_A_L_ANGLAISE_RE.match(montant)
+    if trouve is None:
+        return ""
+    entier, milliers, unite = trouve.groups()
+    attendu = re.compile(
+        rf"(?<![\d,.]){entier}[ \u00a0\u202f]{milliers}(?![\d,.])\s*{re.escape(unite.strip())}"
+    )
+    return f"{entier} {milliers}{unite}" if attendu.search(document) else ""
+
+
+# ── Deux taux comparés à l'envers ────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class ComparaisonInversee:
+    """« 8,2 %, supérieure à … 9,5 % » : la phrase dit le contraire des nombres."""
+
+    chapitre: int
+    titre: str
+    petit: str
+    grand: str
+    mot: str
+    contexte: str
+
+    def __str__(self) -> str:
+        return (
+            f"Dans le chapitre « {self.titre} », la phrase présente {self.petit} % "
+            f"comme « {self.mot} » à {self.grand} % : c'est l'inverse. Compare "
+            "les deux nombres et récris la phrase dans le bon sens, ainsi que "
+            "toute conclusion qui s'appuyait sur elle (« plus dynamique », "
+            f"« en avance »). Contexte : « …{self.contexte}… »."
+        )
+
+
+_TAUX = r"(\d{1,3}(?:,\d+)?)\s?%"
+#: Le comparatif suit le premier taux de près — « 8,2 % en 2025, supérieure à »
+#: — et son complément ne traverse ni virgule ni parenthèse : au-delà, rien ne
+#: dit que les deux taux sont ceux que la phrase compare, et un faux motif
+#: bloquerait un document juste (règle 2).
+_COMPARAISON_DE_TAUX_RE = re.compile(
+    _TAUX
+    + r"(?:\s+(?:en|pour|sur)\s+\d{4})?(?:\s+par\s+an)?,?\s+(?:soit\s+)?"
+    + r"(?:(?:un|une)\s+(?:rythme|taux|niveau|croissance|part|progression)\s+)?"
+    + r"(?:nettement\s+|légèrement\s+|bien\s+|très\s+)?"
+    + r"(supérieure?s?|inférieure?s?)\s+(?:à|au|aux)\b"
+    + r"([^.;:!?\n%,()]{0,120}?)"
+    + _TAUX,
+    re.IGNORECASE,
+)
+
+
+def detecter_comparaisons_inversees(sections: Sequence[Any]) -> list[ComparaisonInversee]:
+    """Les phrases où le comparatif contredit les deux taux qu'il relie.
+
+    Deux rejeux de suite du même brief (`43f32a49` puis `3253093a`,
+    11/12/2026) : « une croissance de 8,2 % en 2025, supérieure à la
+    croissance mondiale de l'édition numérique de 9,5 % ». Le relecteur l'a
+    relevé chaque fois, en fin de chaîne, sans que la réécriture converge. Une
+    comparaison de deux nombres se vérifie par le calcul, pas par une lecture.
+    """
+    trouves: list[ComparaisonInversee] = []
+    for section in sections:
+        corps = getattr(section, "body", "") or ""
+        vus: set[tuple[str, str]] = set()
+        for m in _COMPARAISON_DE_TAUX_RE.finditer(corps):
+            premier, mot, _, second = m.groups()
+            a, b = float(premier.replace(",", ".")), float(second.replace(",", "."))
+            superieur = mot.lower().startswith("sup")
+            if a == b or (a > b) == superieur or (premier, second) in vus:
+                continue
+            vus.add((premier, second))
+            debut = max(0, m.start() - 40)
+            trouves.append(ComparaisonInversee(
+                chapitre=getattr(section, "number", 0),
+                titre=getattr(section, "title", ""),
+                petit=premier, grand=second, mot=mot.lower(),
+                contexte=" ".join(corps[debut:m.end() + 20].split()),
             ))
     return trouves
 

@@ -434,6 +434,14 @@ def requetes_des_elements_nommes(
     return couples
 
 
+def lignes_nommees_du_brief(brief: str) -> str:
+    """Les lignes « ACTEURS / PAYS QUE LE CLIENT NOMME » d'un brief stocké."""
+    return "\n".join(
+        ligne.strip() for ligne in (brief or "").splitlines()
+        if ligne.startswith((ENTETE_ACTEURS, ENTETE_LIEUX))
+    )
+
+
 def _lignes_des_elements_nommes(nommes: ElementsNommes | None, lecture_tombee: bool) -> str:
     """Ce que TOUT chapitre lit en tête du brief : la liste à honorer."""
     if lecture_tombee:

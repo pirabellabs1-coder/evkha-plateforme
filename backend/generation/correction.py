@@ -113,6 +113,9 @@ _CHAPTER_LEVEL_CHECKS = frozenset(
         # 26/09/2026) se repare en REECRIVANT le chapitre : le motif nomme le
         # montant et demande l'arrondi.
         "montant_non_arrondi",
+        # Deux taux comparés à l'envers (« 8,2 %, supérieure à 9,5 % », rejeux
+        # du 11/12/2026) : le motif nomme la phrase, le chapitre la récrit.
+        "comparaison_inversee",
         # Une adresse dont le domaine n'existe pas se retire ou se remplace en
         # réécrivant le chapitre : le motif nomme l'adresse (26/09/2026).
         "domaine_inexistant",
@@ -152,6 +155,7 @@ _CHECK_PRIORITY = (
     "date_iso",
     "mot_anglais",
     "montant_non_arrondi",
+    "comparaison_inversee",
     "doublon_titre",
     "troncature_rendu",
     "desaccord_numerique",
@@ -199,6 +203,9 @@ _CHECK_LABELS = {
     "montant_non_arrondi": (
         "Montant écrit avec trois décimales ou plus — arrondir au centime, ou "
         "à l'unité quand le contexte le permet"
+    ),
+    "comparaison_inversee": (
+        "Deux taux comparés à l'envers — récrire la phrase dans le bon sens"
     ),
     "domaine_inexistant": (
         "Adresse dont le domaine n'existe pas — la retirer ou la remplacer par "

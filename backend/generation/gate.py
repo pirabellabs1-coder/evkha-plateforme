@@ -2367,6 +2367,26 @@ def _check_montants_non_arrondis(
     ]
 
 
+def _check_comparaisons_inversees(
+    sections: tuple[RenderedSection, ...]
+) -> list[GateFailure]:
+    """Aucune phrase ne dit « supérieur » d'un taux plus petit que l'autre.
+
+    Voir `checks_post_rendu.detecter_comparaisons_inversees` : deux rejeux de
+    suite, le 11/12/2026, bloqués par le relecteur sur cette seule phrase.
+    """
+    from .checks_post_rendu import detecter_comparaisons_inversees  # noqa: PLC0415
+
+    return [
+        GateFailure(
+            check="comparaison_inversee",
+            chapter_number=trouve.chapitre,
+            detail=str(trouve),
+        )
+        for trouve in detecter_comparaisons_inversees(sections)
+    ]
+
+
 def _hotes_admis(job: GenerationJob) -> frozenset[str]:
     """Les domaines qu'un HUMAIN nous a donnés : ils ne sont jamais accusés.
 
@@ -2597,6 +2617,7 @@ def run_delivery_gate(job: GenerationJob) -> GateReport:
     failures.extend(_check_post_rendu(livrees, deliverable_type=str(job.deliverable_type)))
     failures.extend(_check_texte_francais(livrees))
     failures.extend(_check_montants_non_arrondis(livrees))
+    failures.extend(_check_comparaisons_inversees(livrees))
     failures.extend(_check_domaines_inexistants(job, livrees))
     failures.extend(_check_dates_iso(livrees))
     # Manuel EVKHA p.17 : livraison possible UNIQUEMENT si tous les controles
