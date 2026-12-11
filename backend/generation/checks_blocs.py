@@ -371,6 +371,10 @@ _SYSTEM_PROMPT_CHECK = (
     # étude exploratoire, et une échéance du 2 août 2026 présentée comme à venir
     # dans un document du 10 décembre. Ce sont des erreurs de FOND : elles
     # valent « fix », au même titre qu'un chiffre faux.
+    "LA FICHE « BESOIN DU CLIENT », quand elle figure dans le dossier, est LA "
+    "lecture de la demande : le redacteur est parti d'elle, juge-le sur elle "
+    "et sur rien d'autre. Ne lui oppose pas une autre interpretation de ce que "
+    "le client voulait. "
     "FIDELITE A LA DEMANDE : un produit, un lancement, un nombre de clients, un "
     "prix ou un objectif de chiffre d'affaires PRETE au client alors que sa "
     "demande ne le porte pas est une erreur de fond — releve-la. Quand la "
@@ -726,9 +730,11 @@ def _construire_prompt_check(
         if est_initial
         else "## CHAPITRES DU BLOC"
     )
-    verifiees = (
-        _donnees_verifiees(job) + _transmis_hors_fiche(job) if est_initial else ""
-    )
+    # La fiche du besoin va à TOUS les relecteurs, pas au seul CHECK INITIAL :
+    # c'est la lecture de la demande dont le rédacteur est parti, et un
+    # relecteur qui en ferait une autre reprocherait au texte sa propre
+    # interprétation (décision de l'exploitant, 12/12/2026).
+    verifiees = (_donnees_verifiees(job) if est_initial else "") + _transmis_hors_fiche(job)
 
     return (
         f"## CONTEXTE\n"

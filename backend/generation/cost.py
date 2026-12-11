@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from decimal import Decimal
 
 from django.conf import settings
@@ -654,6 +657,60 @@ def plafonds_sous_calibres(modele: str | None = None) -> list[str]:
 #: verra. L'inverse depenserait en silence.
 PLAFOND_REPLI_EUR = min(PLAFOND_PAR_LIVRABLE.values())
 
+#: Ce que la CORRECTION FINALE peut dépenser en plus du plafond de rédaction.
+#:
+#: ## Le défaut, mesuré sur quatre dossiers de suite
+#:
+#: Rejeux `ea8270b1`, `43f32a49`, `3253093a` et `5b788e2e` du même brief
+#: (11 et 12/12/2026) : 9,28 €, 9,75 €, 9,64 € et 9,57 € pour un plafond de
+#: 9,50 €. Les quatre rapports de relecture finale disent la même chose —
+#: `passes: 1`, `chapitres_reecrits: []`, « budget du dossier épuisé ». La
+#: relecture sait corriger en trois passes et rejuger chaque bloc ; elle n'a
+#: réécrit AUCUN chapitre, sur aucun des quatre, parce que la rédaction avait
+#: déjà tout dépensé. Les quatre documents sont restés bloqués sur des notes
+#: que personne n'a jamais tenté de lever.
+#:
+#: Un plafond unique met en concurrence écrire et corriger, et écrire passe
+#: toujours d'abord. La correction a donc sa propre enveloppe, que la
+#: rédaction ne peut pas entamer (`enveloppe_de_correction`).
+#:
+#: Étude de marché : 2,50 €, décision de l'exploitant du 12/12/2026. Les trois
+#: autres livrables reçoivent la même proportion de leur plafond (26 %), en
+#: attendant sa décision sur chacun.
+ENVELOPPE_DE_CORRECTION: dict[str, Decimal] = {
+    DeliverableType.MARKET_STUDY:      Decimal("2.5000"),
+    DeliverableType.BUSINESS_PLAN:     Decimal("2.1000"),
+    DeliverableType.BUSINESS_STRATEGY: Decimal("1.7500"),
+    DeliverableType.COMPETITOR_STUDY:  Decimal("1.2000"),
+}
+
+#: Le dossier dont la correction finale est en cours, dans CE fil d'exécution.
+_CORRECTION_EN_COURS: ContextVar[str | None] = ContextVar(
+    "evkha_correction_finale_en_cours", default=None
+)
+
+
+@contextmanager
+def enveloppe_de_correction(job: GenerationJob) -> Iterator[None]:
+    """Ouvre l'enveloppe de correction de CE dossier, le temps du bloc.
+
+    Hors de ce bloc, le plafond est celui de la rédaction : un chapitre écrit
+    ou repris pendant la génération ne peut pas dépenser ce qui revient à la
+    correction finale.
+    """
+    jeton = _CORRECTION_EN_COURS.set(str(job.id))
+    try:
+        yield
+    finally:
+        _CORRECTION_EN_COURS.reset(jeton)
+
+
+def enveloppe_ouverte(job: GenerationJob) -> Decimal:
+    """Ce que l'enveloppe ajoute au plafond MAINTENANT : zéro hors correction."""
+    if _CORRECTION_EN_COURS.get() != str(job.id):
+        return Decimal("0")
+    return ENVELOPPE_DE_CORRECTION.get(str(job.deliverable_type), Decimal("0"))
+
 
 def plafond_de_depense(job: GenerationJob) -> Decimal:
     """Le plus contraignant : le rythme du job, ou le plafond de son livrable.
@@ -668,9 +725,10 @@ def plafond_de_depense(job: GenerationJob) -> Decimal:
     # table par livrable n'etait jamais atteinte.
     surcharge = str(getattr(settings, "EVKHA_PLAFOND_DEPENSE_EUR", "") or "").strip()
     if surcharge:
+        # Le frein d'urgence ne s'élargit pas : on le tire pour arrêter.
         return min(job.budget_eur, Decimal(surcharge))
     absolu = PLAFOND_PAR_LIVRABLE.get(str(job.deliverable_type), PLAFOND_REPLI_EUR)
-    return min(job.budget_eur, absolu)
+    return min(job.budget_eur, absolu) + enveloppe_ouverte(job)
 
 
 def budget_restant(job: GenerationJob) -> Decimal:

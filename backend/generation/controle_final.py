@@ -342,7 +342,23 @@ def relire_et_corriger(
     Une panne de relecture ne doit pas priver le client d'un document payé :
     l'échec devient un rapport et un incident, et la livraison suit son cours
     avec le document tel qu'il est.
+
+    Elle dépense sur SON enveloppe (`cost.ENVELOPPE_DE_CORRECTION`) : quatre
+    dossiers de suite, les 11 et 12/12/2026, sont arrivés ici le plafond déjà
+    atteint, et aucun chapitre n'a été réécrit.
     """
+    from .cost import enveloppe_de_correction  # noqa: PLC0415
+
+    with enveloppe_de_correction(job):
+        return _relire_et_corriger(job, client=client, max_passes=max_passes)
+
+
+def _relire_et_corriger(
+    job: GenerationJob,
+    *,
+    client: Any,
+    max_passes: int,
+) -> RapportRelecture:
     from documents.livrable_word import assembler_livrable_word, chaine_word_active  # noqa: PLC0415
 
     # Le client du modèle se résout ICI, une fois, pour tout ce qui suit.

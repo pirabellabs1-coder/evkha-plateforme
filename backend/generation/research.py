@@ -333,13 +333,48 @@ _AXES_DES_LIEUX = ("marche_national", "donnees_locales")
 ENTETE_ACTEURS = "ACTEURS QUE LE CLIENT NOMME"
 ENTETE_LIEUX = "PAYS ET ZONES QUE LE CLIENT NOMME"
 
+# ── La fiche du besoin : UNE lecture de la demande, pour tout le dossier ────
+#
+# Décision de l'exploitant, 12/12/2026, après quatre rejeux bloqués du même
+# brief : chaque chapitre et chaque relecteur relisait la demande à sa façon —
+# l'un y voyait un projet à lancer, l'autre une lecture de marché —, et le
+# relecteur reprochait au rédacteur une interprétation qu'aucun des deux ne
+# tenait d'une source commune. La demande est donc lue UNE fois, et cette
+# lecture est ce dont tout le monde part (règle 5 : une seule source).
+ENTETE_BESOIN = "BESOIN DU CLIENT"
+ENTETE_NATURE = "Nature de la demande"
+ENTETE_DEMANDES = "Ce qu'il demande, dans ses mots"
+ENTETE_NON_FOURNI = "Ce que sa demande ne donne pas"
+
+_NATURES = {
+    "lecture": (
+        "une LECTURE DE MARCHÉ. Le client n'annonce aucun projet à lui : ne "
+        "lui prête ni produit, ni lancement, ni objectif, ni calendrier. Tout "
+        "chiffre d'affaires visé est un repère illustratif pour un nouvel "
+        "entrant, jamais « l'objectif », et aucune décision ne s'y adosse"
+    ),
+    "projet": (
+        "un PROJET que le client porte. L'étude sert ce projet : ce qu'il en "
+        "dit (offre, prix, cible, objectifs) vient de lui et se reprend tel quel"
+    ),
+}
+#: Liste FERMÉE : le lecteur coche, il n'invente pas un manque.
+_NON_FOURNI_ADMIS = ("offre", "prix", "objectif chiffré", "date de lancement", "budget")
+_MAX_DEMANDES = 8
+_MAX_SIGNES_PAR_DEMANDE = 240
+
 
 @dataclass(frozen=True)
 class ElementsNommes:
-    """Les noms relevés dans la demande, chacun RETROUVÉ dans son texte."""
+    """Ce que la demande dit, chaque élément RETROUVÉ dans son texte."""
 
     acteurs: tuple[str, ...] = ()
     lieux: tuple[str, ...] = ()
+    #: `lecture`, `projet`, ou vide quand le lecteur ne tranche pas.
+    nature: str = ""
+    #: Ses demandes, COPIÉES : une reformulation ne se retrouve pas, et tombe.
+    demandes: tuple[str, ...] = ()
+    non_fourni: tuple[str, ...] = ()
 
 
 def _plat(texte: str) -> str:
@@ -387,8 +422,20 @@ def elements_nommes(
             gardes.append(nom)
         return tuple(gardes[:plafond])
 
+    brut_sur = brut if isinstance(brut, dict) else {}
+    nature = str(brut_sur.get("nature", "")).strip().lower()
+    manques = brut_sur.get("non_fourni")
     return ElementsNommes(
-        acteurs=retenus("acteurs", _MAX_ACTEURS), lieux=retenus("lieux", _MAX_LIEUX)
+        acteurs=retenus("acteurs", _MAX_ACTEURS), lieux=retenus("lieux", _MAX_LIEUX),
+        nature=nature if nature in _NATURES else "",
+        demandes=tuple(
+            d for d in retenus("demandes", _MAX_DEMANDES)
+            if len(d) <= _MAX_SIGNES_PAR_DEMANDE
+        ),
+        non_fourni=tuple(
+            m for m in _NON_FOURNI_ADMIS
+            if isinstance(manques, list) and m in {str(x).strip().lower() for x in manques}
+        ),
     )
 
 
@@ -434,11 +481,22 @@ def requetes_des_elements_nommes(
     return couples
 
 
+_LIGNES_DE_LA_FICHE = (
+    ENTETE_BESOIN, ENTETE_NATURE, ENTETE_DEMANDES, ENTETE_NON_FOURNI,
+    ENTETE_ACTEURS, ENTETE_LIEUX,
+)
+
+
 def lignes_nommees_du_brief(brief: str) -> str:
-    """Les lignes « ACTEURS / PAYS QUE LE CLIENT NOMME » d'un brief stocké."""
+    """La fiche du besoin telle que le brief stocké la porte, ou rien.
+
+    Lue dans l'en-tête seulement : un extrait de source qui commencerait par
+    les mêmes mots n'est pas la fiche (règle 2).
+    """
+    tete = (brief or "").partition(PREFIXE_SECTION)[0]
     return "\n".join(
-        ligne.strip() for ligne in (brief or "").splitlines()
-        if ligne.startswith((ENTETE_ACTEURS, ENTETE_LIEUX))
+        ligne.strip() for ligne in tete.splitlines()
+        if ligne.startswith(_LIGNES_DE_LA_FICHE)
     )
 
 
@@ -452,6 +510,24 @@ def _lignes_des_elements_nommes(nommes: ElementsNommes | None, lecture_tombee: b
     if nommes is None:
         return ""
     lignes = ""
+    if nommes.nature or nommes.demandes or nommes.non_fourni:
+        lignes += (
+            f"{ENTETE_BESOIN} — fiche unique, lue par chaque chapitre et par "
+            "chaque relecteur. Elle prime sur toute autre lecture de la demande.\n"
+        )
+    if nommes.nature:
+        lignes += f"{ENTETE_NATURE} : {_NATURES[nommes.nature]}.\n"
+    if nommes.demandes:
+        lignes += (
+            f"{ENTETE_DEMANDES} — chacune reçoit une réponse dans le document : "
+            + " ; ".join(f"« {d} »" for d in nommes.demandes) + ".\n"
+        )
+    if nommes.non_fourni:
+        lignes += (
+            f"{ENTETE_NON_FOURNI} : {' ; '.join(nommes.non_fourni)}. Rien de "
+            "cela ne lui est attribué ; ce que l'étude pose à sa place est une "
+            "hypothèse de l'étude, dite comme telle.\n"
+        )
     if nommes.acteurs:
         lignes += (
             f"{ENTETE_ACTEURS} — chacun apparaît dans le document, avec ce que "

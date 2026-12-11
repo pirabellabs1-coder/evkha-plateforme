@@ -153,3 +153,75 @@ def test_la_mesure_transmet_ce_qu_elle_a_compte() -> None:
               "lieux_absents": []}
     assert Mesure(elements_nommes=compte).en_dict()["elements_nommes"] == compte
     assert Mesure().en_dict()["elements_nommes"] is None
+
+
+# ── La fiche du besoin : une seule lecture de la demande ─────────────────────
+
+DEMANDE = {
+    **VARIABLES,
+    "DEMANDES_SPECIFIQUES": (
+        "Étude exploratoire, sans présumer des conclusions. "
+        "Comparer les modèles de prix des acteurs nationaux."
+    ),
+}
+LECTURE_COMPLETE = {
+    **LECTURE,
+    "nature": "lecture",
+    "demandes": [
+        "Comparer les modèles de prix des acteurs nationaux",
+        "Chiffrer le lancement d'une offre en Belgique",
+    ],
+    "non_fourni": ["prix", "objectif chiffré", "un associé"],
+}
+
+
+def test_la_fiche_ne_garde_que_ce_que_la_demande_porte() -> None:
+    """Une demande reformulée ou inventée tombe ; un manque hors liste aussi."""
+    nommes = elements_nommes(DEMANDE, _Lecteur(LECTURE_COMPLETE))
+
+    assert nommes is not None
+    assert nommes.nature == "lecture"
+    assert nommes.demandes == ("Comparer les modèles de prix des acteurs nationaux",)
+    assert nommes.non_fourni == ("prix", "objectif chiffré")
+
+
+def test_une_nature_inconnue_n_est_pas_devinee() -> None:
+    nommes = elements_nommes(DEMANDE, _Lecteur({**LECTURE_COMPLETE, "nature": "mixte"}))
+
+    assert nommes is not None and nommes.nature == ""
+
+
+def test_la_fiche_est_en_tete_du_brief_de_chaque_chapitre() -> None:
+    from generation.research import ENTETE_BESOIN, brief_pour_chapitre, lignes_nommees_du_brief
+
+    resultat = collecter_la_recherche(
+        DeliverableType.MARKET_STUDY, DEMANDE, client=_Lecteur(LECTURE_COMPLETE), pause_s=0
+    )
+    fiche = lignes_nommees_du_brief(resultat.brief)
+
+    assert fiche.startswith(ENTETE_BESOIN)
+    assert "LECTURE DE MARCHÉ" in fiche and "jamais « l'objectif »" in fiche
+    assert "« Comparer les modèles de prix des acteurs nationaux »" in fiche
+    assert "prix ; objectif chiffré" in fiche
+    for numero in (1, 9, 17, 22):
+        recu = brief_pour_chapitre(resultat.brief, numero, DeliverableType.MARKET_STUDY)
+        assert fiche.splitlines()[1] in recu, numero
+
+
+def test_un_extrait_de_source_n_est_pas_pris_pour_la_fiche() -> None:
+    """Contre-épreuve : la fiche se lit dans l'en-tête, pas dans les sources."""
+    from generation.research import ENTETE_NATURE, lignes_nommees_du_brief
+
+    brief = (
+        "SOURCES WEB COLLECTÉES — 1 source.\n\n"
+        "### AXE x [chapitres: tous] — q\n"
+        f"{ENTETE_NATURE} : un extrait qui commence comme la fiche.\n"
+    )
+    assert lignes_nommees_du_brief(brief) == ""
+
+
+def test_chaque_relecteur_juge_sur_la_fiche() -> None:
+    from generation.checks_blocs import _SYSTEM_PROMPT_CHECK
+
+    assert "LA FICHE « BESOIN DU CLIENT »" in _SYSTEM_PROMPT_CHECK
+    assert "Ne lui oppose pas une autre interpretation" in _SYSTEM_PROMPT_CHECK

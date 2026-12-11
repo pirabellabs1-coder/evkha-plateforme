@@ -428,9 +428,18 @@ class ClaudeWebSearchClient:
             "- `acteurs` : les entreprises, marques ou produits nommés "
             "(concurrents, éditeurs, plateformes), chacun écrit comme dans le "
             "texte, sans parenthèse ni commentaire ;\n"
-            "- `lieux` : les pays, régions ou villes nommés.\n"
+            "- `lieux` : les pays, régions ou villes nommés ;\n"
+            "- `nature` : `projet` si le client décrit une activité, une offre "
+            "ou un produit qu'IL lance ou exploite ; `lecture` s'il demande à "
+            "comprendre un marché sans annoncer de projet à lui ;\n"
+            "- `demandes` : ce qu'il demande expressément, en COPIANT ses "
+            "propres phrases ou membres de phrase, sans les reformuler (huit au "
+            "plus) ;\n"
+            "- `non_fourni` : parmi `offre`, `prix`, `objectif chiffré`, "
+            "`date de lancement`, `budget`, ceux dont le texte ne dit RIEN.\n"
             "N'ajoute aucun nom qui ne figure pas dans le texte. Réponds par un "
-            'seul objet JSON : {"acteurs": [...], "lieux": [...]}.\n\n'
+            'seul objet JSON : {"acteurs": [...], "lieux": [...], "nature": '
+            '"...", "demandes": [...], "non_fourni": [...]}.\n\n'
             f"DEMANDE :\n{texte}"
         )
         options: dict[str, object] = {}
