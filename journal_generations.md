@@ -745,6 +745,36 @@ au repère illustratif ; visuels (10 à 13 points) ; coût au-dessus du plafond.
 
 Non envoyé, non lu par le testeur.
 
+## 2026-12-12 — Rejeu `770e44df` du brief `8d7c66a6` (étude de marché, hors espace, non envoyé)
+
+**Ce qui était testé** : commit `78d4371` — enveloppe de correction à part
+(2,50 € au-delà du plafond de 9,50 €) et fiche unique du besoin client.
+
+**Mesure**
+
+| | `5b788e2e` (avant) | `770e44df` |
+|---|---|---|
+| passes de relecture finale | 1 | 2 |
+| chapitres réécrits | 0 | 6 (3, 12, 13, 14, 21, 22) |
+| blocs non validés | 7 | 2 (G, J) |
+| anomalies au départ → restantes | 36 → 36 | 24 → 26 |
+| motif d'arrêt | budget épuisé | budget épuisé (enveloppe consommée) |
+| coût | 9,57 € | 11,34 € |
+
+Restantes : visuels 10, CHECK de bloc 6 (deux blocs), objet des chiffres 5,
+chiffres hors socle 4, couverture du socle 1. Acteurs nommés : 20 lus, 1 absent
+(Strada lex Europe) ; 5 lieux, aucun absent.
+
+**Lecture** : la correction finale tourne enfin et lève cinq blocs sur sept.
+Elle s'arrête sur l'enveloppe, pas sur l'absence de motifs. Le compte
+d'anomalies ne baisse pas : les réécritures en créent de nouvelles (« 3,5 %
+(3,5 %) », « Quatre horizons » pour un tableau de cinq), et dix motifs de
+visuels ne sont pas réparables par une réécriture de chapitre. La présence de
+la fiche du besoin dans le brief de recherche n'a pas été relevée (aucune
+route ne l'expose).
+
+**Verdict** : **blocked** — mécanisme prouvé, livraison toujours retenue.
+
 ## Règles de tenue du journal
 
 - On ajoute une ligne au tableau **à chaque génération réelle**, immédiatement après le rapport gate.
