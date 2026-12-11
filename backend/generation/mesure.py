@@ -98,6 +98,9 @@ class Mesure:
     #: attaquer d'abord (règle 4).
     anomalies: dict[str, list[dict[str, object]]] = field(default_factory=dict)
     gate: dict[str, list[dict[str, object]]] = field(default_factory=dict)
+    #: Acteurs et lieux nommés par le client, et ceux que le document tait.
+    #: `None` : le dossier ne porte pas la liste (antérieur au 11/12/2026).
+    elements_nommes: dict[str, object] | None = None
     #: Chaque figure perdue, ses données et la raison de l'échec de sa
     #: réparation (`RapportAssemblage.diagnostic_des_abandons`).
     figures_abandonnees: list[dict[str, object]] = field(default_factory=list)
@@ -445,6 +448,50 @@ def mesurer_le_panel(socle: object) -> dict[str, object] | None:
     }
 
 
+def mesurer_les_elements_nommes(
+    brief: str, sections: list[tuple[int, str, str]]
+) -> dict[str, object] | None:
+    """Les acteurs et lieux que le client nommait : lesquels manquent au document.
+
+    Bêta-testeur, 11/12/2026 : dix acteurs nommés sur dix-sept n'apparaissaient
+    nulle part, et personne ne l'avait compté avant lui. La liste vient de
+    l'en-tête du brief de recherche (`research.elements_nommes`) ; un dossier
+    antérieur n'en porte pas, et la mesure rend alors `None` — elle ne peut
+    pas juger, elle ne rend pas un beau zéro (règle 1).
+
+    Un nom composé (« Thomson Reuters/Westlaw ») est présent dès qu'une de ses
+    parties l'est : le client désigne un acteur, pas une graphie.
+    """
+    from generation.research import ENTETE_ACTEURS, ENTETE_LIEUX, _plat
+
+    def liste(entete: str) -> list[str] | None:
+        trouve = re.search(re.escape(entete) + r"[^:\n]*: (.+?)\.\n", brief)
+        if trouve is None:
+            return None
+        return [nom.strip() for nom in trouve.group(1).split(" ; ") if nom.strip()]
+
+    acteurs, lieux = liste(ENTETE_ACTEURS), liste(ENTETE_LIEUX)
+    if acteurs is None and lieux is None:
+        return None
+    document = _plat("\n".join(f"{titre}\n{corps}" for _, titre, corps in sections))
+
+    def absents(noms: list[str] | None) -> list[str]:
+        return [
+            nom for nom in noms or []
+            if not any(
+                _plat(partie) in document
+                for partie in re.split(r"[/(]", nom) if len(_plat(partie)) >= 2
+            )
+        ]
+
+    return {
+        "acteurs_nommes": len(acteurs or []),
+        "acteurs_absents": absents(acteurs),
+        "lieux_nommes": len(lieux or []),
+        "lieux_absents": absents(lieux),
+    }
+
+
 def mesurer(job: GenerationJob) -> Mesure:
     """Compte les trois défauts sur le livrable du dossier. N'écrit rien."""
     from generation.rendu_word.services import produire_docx
@@ -493,6 +540,7 @@ def mesurer(job: GenerationJob) -> Mesure:
             (a.controle, a.chapitre, a.detail, a.extrait) for a in controle.anomalies
         ]),
         gate=_echecs_du_gate(job, sections),
+        elements_nommes=mesurer_les_elements_nommes(job.research_brief or "", sections),
         figures_abandonnees=list(rapport.diagnostic_des_abandons),
         chiffres_hors_socle_en_contexte=hors_socle_en_contexte,
         catalogue_figures=len(catalogue),

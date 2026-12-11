@@ -307,6 +307,153 @@ def axes_et_requetes(variables: dict[str, object]) -> list[tuple[Axe, str]]:
     return couples
 
 
+# ── Ce que le client NOMME se cherche nommément ────────────────────────────
+#
+# Bêta-testeur, 11/12/2026 (étude de marché `8d7c66a6`, notée 4/10) : son brief
+# nommait dix-sept acteurs et quatre pays. Les axes ci-dessus cherchent le
+# SECTEUR ; aucun ne cherchait LexisNexis, Lovdata ou la Suède. Dix acteurs sur
+# dix-sept n'apparaissent nulle part dans le document, et aucune consigne de
+# rédaction ne peut faire écrire ce que personne n'a cherché.
+
+#: Plafonds : une requête coûte une dizaine de secondes et une recherche
+#: facturée. Au-delà, les premiers nommés sont cherchés et l'en-tête le dit.
+_MAX_ACTEURS = 20
+_MAX_LIEUX = 6
+
+#: Les réponses du questionnaire où le client nomme des acteurs ou des lieux.
+_CHAMPS_DE_LA_DEMANDE = (
+    "CONCURRENTS", "PAYS", "ZONE", "ZONE_CIBLE", "PROJET",
+    "DEMANDES_SPECIFIQUES", "RESULTATS_ATTENDUS", "ELEMENTS_A_RETENIR",
+)
+
+#: Les axes dont les chapitres traitent des acteurs, puis des territoires.
+_AXES_DES_ACTEURS = ("acteurs", "concurrents")
+_AXES_DES_LIEUX = ("marche_national", "donnees_locales")
+
+ENTETE_ACTEURS = "ACTEURS QUE LE CLIENT NOMME"
+ENTETE_LIEUX = "PAYS ET ZONES QUE LE CLIENT NOMME"
+
+
+@dataclass(frozen=True)
+class ElementsNommes:
+    """Les noms relevés dans la demande, chacun RETROUVÉ dans son texte."""
+
+    acteurs: tuple[str, ...] = ()
+    lieux: tuple[str, ...] = ()
+
+
+def _plat(texte: str) -> str:
+    from .geography import _strip_accents  # noqa: PLC0415
+
+    return re.sub(r"[\s '’]+", " ", _strip_accents(texte).lower()).strip()
+
+
+def texte_de_la_demande(variables: dict[str, object]) -> str:
+    return "\n".join(
+        f"{champ} : {str(variables[champ]).strip()}"
+        for champ in _CHAMPS_DE_LA_DEMANDE
+        if str(variables.get(champ, "") or "").strip()
+    )
+
+
+def elements_nommes(
+    variables: dict[str, object], client: object
+) -> ElementsNommes | None:
+    """Les acteurs et lieux nommés, ou `None` si ce fournisseur ne sait pas lire.
+
+    Un nom que le lecteur ne retrouve pas dans la demande est écarté : la
+    lecture est faite par un modèle, et un acteur qu'il aurait ajouté de
+    lui-même deviendrait une exigence que le client n'a jamais posée (règle 2).
+    """
+    lire = getattr(client, "elements_nommes", None)
+    if lire is None:
+        return None
+    texte = texte_de_la_demande(variables)
+    if not texte:
+        return ElementsNommes()
+    brut = lire(texte)
+    reference = _plat(texte)
+
+    def retenus(cle: str, plafond: int) -> tuple[str, ...]:
+        vus: set[str] = set()
+        gardes: list[str] = []
+        valeurs = brut.get(cle) if isinstance(brut, dict) else None
+        for valeur in valeurs if isinstance(valeurs, list) else []:
+            nom = str(valeur).strip()
+            cle_plate = _plat(nom)
+            if len(cle_plate) < 2 or cle_plate in vus or cle_plate not in reference:
+                continue
+            vus.add(cle_plate)
+            gardes.append(nom)
+        return tuple(gardes[:plafond])
+
+    return ElementsNommes(
+        acteurs=retenus("acteurs", _MAX_ACTEURS), lieux=retenus("lieux", _MAX_LIEUX)
+    )
+
+
+def _chapitres_des_axes(deliverable_type: str, cles: tuple[str, ...]) -> tuple[int, ...]:
+    """Les chapitres que servent ces axes ; vide = tous, comme pour `Axe`."""
+    numeros: set[int] = set()
+    for axe in axes_pour(deliverable_type):
+        if axe.cle in cles:
+            if not axe.chapitres:
+                return ()
+            numeros.update(axe.chapitres)
+    return tuple(sorted(numeros))
+
+
+def _cle_d_axe(prefixe: str, nom: str) -> str:
+    return f"{prefixe}_" + (re.sub(r"[^a-z0-9]+", "_", _plat(nom)).strip("_") or "x")
+
+
+def requetes_des_elements_nommes(
+    nommes: ElementsNommes, variables: dict[str, object]
+) -> list[tuple[Axe, str]]:
+    """Une requête par acteur et par lieu nommé, après celles des axes."""
+    secteur = str(variables.get("SECTEUR", "")).strip()
+    pays = _plat(str(variables.get("PAYS", "")))
+    type_livrable = str(variables.get("DELIVERABLE_TYPE", ""))
+    recency = _recency_hint()
+    chapitres_acteurs = _chapitres_des_axes(type_livrable, _AXES_DES_ACTEURS)
+    chapitres_lieux = _chapitres_des_axes(type_livrable, _AXES_DES_LIEUX)
+    couples: list[tuple[Axe, str]] = []
+    for acteur in nommes.acteurs:
+        requete = f"{acteur} {secteur} chiffre d'affaires clients offre {recency}"
+        couples.append(
+            (Axe(_cle_d_axe("acteur", acteur), requete, chapitres_acteurs), requete)
+        )
+    for lieu in nommes.lieux:
+        if _plat(lieu) == pays:
+            # Le pays de l'étude est déjà celui de TOUTES les requêtes d'axe.
+            continue
+        requete = f"{secteur} {lieu} taille du marché principaux acteurs {recency}"
+        couples.append(
+            (Axe(_cle_d_axe("lieu", lieu), requete, chapitres_lieux), requete)
+        )
+    return couples
+
+
+def _lignes_des_elements_nommes(nommes: ElementsNommes | None, lecture_tombee: bool) -> str:
+    """Ce que TOUT chapitre lit en tête du brief : la liste à honorer."""
+    if lecture_tombee:
+        return (
+            "La liste des acteurs et lieux nommés par le client n'a pas pu être "
+            "établie : relis toi-même sa demande, et traite chacun.\n"
+        )
+    if nommes is None:
+        return ""
+    lignes = ""
+    if nommes.acteurs:
+        lignes += (
+            f"{ENTETE_ACTEURS} — chacun apparaît dans le document, avec ce que "
+            f"ses sources établissent : {' ; '.join(nommes.acteurs)}.\n"
+        )
+    if nommes.lieux:
+        lignes += f"{ENTETE_LIEUX} — chacun est traité : {' ; '.join(nommes.lieux)}.\n"
+    return lignes
+
+
 #: Mots qui trahissent un périmètre PLUS LARGE que le pays étudié.
 #:
 #: Ils ne disqualifient pas une source : un chiffre mondial a sa place dans une
@@ -476,9 +623,23 @@ def collecter_la_recherche(
         pause_s = 0.0 if isinstance(client, StubWebSearchClient) else _PAUSE_ENTRE_REQUETES_S
     variables = {**variables, "DELIVERABLE_TYPE": deliverable_type}
     couples = axes_et_requetes(variables)
+    nommes: ElementsNommes | None = None
+    lecture_tombee = False
+    erreur_de_lecture = ""
+    if couples:
+        try:
+            nommes = elements_nommes(variables, client)
+        except Exception as erreur:  # noqa: BLE001 — la recherche ne doit jamais casser le job
+            lecture_tombee = True
+            erreur_de_lecture = f"{type(erreur).__name__} : {str(erreur)[:160]}"
+            _log.warning("Lecture des acteurs nommés tombée : %s", erreur_de_lecture)
+        if nommes is not None:
+            couples = [*couples, *requetes_des_elements_nommes(nommes, variables)]
     resultat = ResultatRecherche(
         requetes=len(couples), fournisseur=type(client).__name__
     )
+    if erreur_de_lecture:
+        resultat.erreurs.append(erreur_de_lecture)
     if not couples:
         return resultat
 
@@ -551,7 +712,9 @@ def collecter_la_recherche(
         f"SOURCES WEB COLLECTÉES — {etat}.\n"
         "Données réelles datées : ancre les chiffres dessus et construis la "
         "section Sources à partir d'elles. Ne cite JAMAIS une URL absente de "
-        "cette liste.\n\n"
+        "cette liste.\n"
+        + _lignes_des_elements_nommes(nommes, lecture_tombee)
+        + "\n"
     )
     resultat.brief = header + "\n\n".join(sections)
     return resultat

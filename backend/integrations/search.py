@@ -411,6 +411,63 @@ class ClaudeWebSearchClient:
         resultats.sort(key=lambda r: not r.content)
         return SearchResponse(query=query, results=tuple(resultats[:plafond]))
 
+    def elements_nommes(self, texte: str) -> dict[str, object]:
+        """Les acteurs et les lieux que la demande du client NOMME.
+
+        Bêta-testeur, 11/12/2026 (étude `8d7c66a6`) : il nommait dix-sept
+        acteurs, en prose, pays par pays. La recherche ne partait que d'axes
+        thématiques ; dix d'entre eux n'ont jamais été cherchés, donc jamais
+        traités. Lire une liste écrite en phrases est un travail de lecture :
+        c'est le modèle de recherche qui le fait, une fois, pour quelques
+        centièmes de centime. L'appelant ne retient que les noms qu'il
+        RETROUVE dans le texte (`generation.research.elements_nommes`).
+        """
+        consigne = (
+            "Voici la demande d'un client pour une étude. Relève UNIQUEMENT ce "
+            "qu'elle nomme en toutes lettres :\n"
+            "- `acteurs` : les entreprises, marques ou produits nommés "
+            "(concurrents, éditeurs, plateformes), chacun écrit comme dans le "
+            "texte, sans parenthèse ni commentaire ;\n"
+            "- `lieux` : les pays, régions ou villes nommés.\n"
+            "N'ajoute aucun nom qui ne figure pas dans le texte. Réponds par un "
+            'seul objet JSON : {"acteurs": [...], "lieux": [...]}.\n\n'
+            f"DEMANDE :\n{texte}"
+        )
+        options: dict[str, object] = {}
+        if _accepte_l_effort(self.modele):
+            options["output_config"] = {"effort": "low"}
+        reponse = self._sdk().messages.create(  # type: ignore[attr-defined]
+            model=self.modele,
+            max_tokens=2048,
+            messages=[{"role": "user", "content": consigne}],
+            **options,
+        )
+        usage = getattr(reponse, "usage", None)
+        self.input_tokens += int(getattr(usage, "input_tokens", 0) or 0)
+        self.output_tokens += int(getattr(usage, "output_tokens", 0) or 0)
+        ecrit = "".join(
+            str(getattr(bloc, "text", "") or "")
+            for bloc in getattr(reponse, "content", []) or []
+            if getattr(bloc, "type", "") == "text"
+        )
+        return _objet_json(ecrit)
+
+
+def _objet_json(texte: str) -> dict[str, object]:
+    """Le premier objet JSON d'une réponse ; lève s'il n'y en a pas."""
+    import json
+    import re
+
+    trouve = re.search(r"\{.*\}", texte, re.DOTALL)
+    if trouve is None:
+        msg = "Lecture de la demande : la réponse ne contient aucun objet JSON"
+        raise RuntimeError(msg)
+    objet = json.loads(trouve.group(0))
+    if not isinstance(objet, dict):
+        msg = "Lecture de la demande : la réponse n'est pas un objet"
+        raise RuntimeError(msg)
+    return objet
+
 
 def _accepte_l_effort(modele: str) -> bool:
     """Le paramètre `effort` est refusé (400) par Claude Haiku 4.5 et Sonnet 4.5.

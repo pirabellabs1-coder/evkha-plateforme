@@ -160,9 +160,13 @@ def test_la_collecte_rapporte_ce_que_la_recherche_a_consomme() -> None:
         client=client, pause_s=0,
     )
 
-    assert resultat.requetes == len(sdk.appels)
+    # Un appel de plus que de requêtes : la lecture des acteurs et lieux que
+    # le client nomme (11/12/2026). Elle consomme des jetons, donc elle se
+    # compte ; elle ne cherche rien, donc elle n'est pas une recherche facturée.
+    lecture = 1
+    assert len(sdk.appels) == resultat.requetes + lecture
     assert resultat.recherches_facturees == resultat.requetes
-    assert resultat.input_tokens == 12000 * resultat.requetes
+    assert resultat.input_tokens == 12000 * (resultat.requetes + lecture)
     assert resultat.modele == "claude-sonnet-4-6"
     assert "insee.fr" in resultat.brief
 
