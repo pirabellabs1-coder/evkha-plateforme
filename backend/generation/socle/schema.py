@@ -1389,19 +1389,34 @@ def _controler_emboitement_marche(socle: Socle) -> list[str]:
     # Business plan et stratégie : pas de TAM, mais un marché national et, depuis
     # le 18/11/2026, le marché accessible que le client déclare. Les deux vivent
     # sur le même pays (`referentiel._marche_accessible`) : l'accessible est une
-    # PART du national. Contrôlé seulement sans `tam` — dans l'étude de marché,
-    # c'est le couple TAM/SAM qui porte l'emboîtement, et le TAM peut y couvrir
-    # plusieurs pays.
+    # PART du national.
+    #
+    # Dans l'étude de marché, le TAM peut couvrir plusieurs pays, et son SAM
+    # dépasser le marché d'un seul d'entre eux : la première version ne
+    # contrôlait donc rien dès qu'un `tam` existait. Essai `ea8270b1`
+    # (11/12/2026) : `marche_national_taille` 1,2 Md€ (France, tous supports)
+    # et `sam` 1,38 Md€, « français et numérique », obtenu en prenant 20 % du
+    # marché européen. Les deux sont déclarés sur le MÊME pays et la partie
+    # dépasse le tout ; le relecteur l'a relevé dans trois blocs sans qu'aucune
+    # réécriture puisse le lever, puisque les deux nombres viennent du socle.
+    # C'est le périmètre DÉCLARÉ du SAM qui décide, pas la présence d'un TAM.
     national, accessible = montant("marche_national_taille"), montant("sam")
+    sam = socle.donnee("sam")
+    sur_le_pays = sam is not None and sam.perimetre in (
+        Perimetre.NATIONAL, Perimetre.REGIONAL
+    )
     if (
-        socle.donnee("tam") is None and national and accessible
+        (socle.donnee("tam") is None or sur_le_pays) and national and accessible
         and national[1] == accessible[1] and accessible[0] > national[0]
     ):
         motifs.append(
             f"`sam` ({accessible[0]:,.0f} {accessible[1]}) dépasse "
             f"`marche_national_taille` ({national[0]:,.0f} {national[1]}). Le "
             "marché accessible au projet est une part du marché national, sur "
-            "le même pays : il ne peut pas le dépasser."
+            "le même pays : il ne peut pas le dépasser. Si le SAM vient d'une "
+            "part appliquée à un marché plus vaste, repars du marché national "
+            "que tu as SOURCÉ ; si le projet vend réellement sur plusieurs "
+            "pays, déclare le `perimetre` du SAM sur cette zone."
         )
 
     mondial, continental = montant("marche_mondial_taille"), montant("marche_continental_taille")

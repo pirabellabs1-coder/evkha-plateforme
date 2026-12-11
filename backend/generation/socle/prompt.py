@@ -340,6 +340,20 @@ _REGLES = (
     "territoire sans ouvrir une autre page, et `perimetre` doit suivre : "
     "`continent` ou `monde` pour un projet à l'export, `national` pour un "
     "projet qui vend chez lui.\n"
+    # Essai `ea8270b1` (11/12/2026) : `marche_national_taille` 1,2 Md€, sourcé,
+    # et `sam` 1,38 Md€ « français et numérique », obtenu en prenant 20 % du
+    # marché européen. La partie dépassait le tout ; trois blocs de relecture
+    # l'ont relevé, aucune réécriture ne pouvait le lever.
+    "8 ter. LES TAILLES DE MARCHÉ SE TIENNENT ENTRE ELLES. Avant de rendre le "
+    "socle, relis ensemble `tam`, `sam`, `marche_national_taille` et les "
+    "tailles mondiale et continentale. Un SAM déclaré sur le pays est une "
+    "PART de `marche_national_taille` : il ne le dépasse jamais. Quand une "
+    "source donne le marché national, c'est DE LUI que part le SAM national "
+    "— jamais d'un pourcentage appliqué au marché continental, qui peut "
+    "donner un nombre plus grand que le pays lui-même. Si deux tailles "
+    "mesurent deux secteurs différents (toute l'édition d'un côté, le seul "
+    "numérique de l'autre), dis-le dans chaque `libelle`, et vérifie que le "
+    "secteur le plus étroit porte le nombre le plus petit.\n"
     "8 bis. LE CALCUL PART DU MOTEUR ÉCONOMIQUE RÉEL, PAS D'UNE PART DE "
     "MARCHÉ. Identifie d'abord ce qui fait entrer l'argent dans CETTE "
     "activité, puis chiffre sur cette base :\n"

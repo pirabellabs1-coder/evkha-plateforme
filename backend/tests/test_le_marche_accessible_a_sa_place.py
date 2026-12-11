@@ -18,7 +18,7 @@ from catalog.models import DeliverableType
 from generation.chapitres.runner import REGLES_DE_FOND
 from generation.memoire.faits import faits_de_l_etude
 from generation.socle.prompt import construire_prompt_socle
-from generation.socle.referentiel import definition, identifiants_obligatoires
+from generation.socle.referentiel import Perimetre, definition, identifiants_obligatoires
 from generation.socle.schema import Socle, _controler_emboitement_marche
 from generation.socle.stub import socle_de_demonstration
 
@@ -40,6 +40,12 @@ def _socle(valeurs: dict[str, float], livrable: DeliverableType = BP) -> Socle:
         if donnee["id"] in valeurs:
             donnee["valeur"], donnee["unite"] = valeurs[donnee["id"]], "EUR"
     return Socle.model_validate(charge)
+
+
+def _sur(identifiant: str, socle: Socle, perimetre: Perimetre) -> None:
+    donnee = socle.donnee(identifiant)
+    assert donnee is not None
+    donnee.perimetre = perimetre
 
 
 @pytest.mark.parametrize("livrable", [BP, STR])
@@ -123,10 +129,55 @@ def test_l_etude_de_marche_n_est_pas_jugee_sur_le_marche_national() -> None:
         },
         livrable=EM,
     )
+    # Règle 8 pré du socle : un projet à l'export déclare son SAM sur sa zone.
+    _sur("sam", socle, Perimetre.CONTINENT)
 
     motifs = _controler_emboitement_marche(socle)
 
     assert not any("`marche_national_taille`" in m for m in motifs), motifs
+
+
+def test_un_sam_declare_sur_le_pays_ne_depasse_pas_le_marche_du_pays() -> None:
+    """Essai `ea8270b1` : 1,38 Md€ « français et numérique » dans 1,2 Md€.
+
+    Un TAM européen existait, donc rien n'était contrôlé. Le relecteur a relevé
+    la partie plus grande que le tout dans trois blocs ; aucune réécriture ne
+    pouvait la lever, les deux nombres venant du socle.
+    """
+    socle = _socle(
+        {
+            "tam": 6_900_000_000.0, "sam": 1_380_000_000.0, "som": 1_500_000.0,
+            "marche_national_taille": 1_200_000_000.0,
+        },
+        livrable=EM,
+    )
+    _sur("sam", socle, Perimetre.NATIONAL)
+
+    motifs = _controler_emboitement_marche(socle)
+
+    assert any("`sam`" in m and "`marche_national_taille`" in m for m in motifs), motifs
+    assert any("repars du marché national" in m for m in motifs)
+
+
+def test_un_sam_national_contenu_dans_le_marche_du_pays_passe() -> None:
+    """Contre-épreuve : le même dossier, le SAM reparti du marché sourcé."""
+    socle = _socle(
+        {
+            "tam": 6_900_000_000.0, "sam": 400_000_000.0, "som": 1_500_000.0,
+            "marche_national_taille": 1_200_000_000.0,
+        },
+        livrable=EM,
+    )
+    _sur("sam", socle, Perimetre.NATIONAL)
+
+    assert _controler_emboitement_marche(socle) == []
+
+
+def test_le_socle_recoit_la_consigne_de_coherence_des_tailles() -> None:
+    prompt = construire_prompt_socle(deliverable_type=EM, variables=BRIEF)
+
+    assert "LES TAILLES DE MARCHÉ SE TIENNENT ENTRE ELLES" in prompt
+    assert "c'est DE LUI que part le SAM national" in prompt
 
 
 def test_le_redacteur_rapporte_le_projet_au_marche_accessible() -> None:
