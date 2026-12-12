@@ -1122,9 +1122,14 @@ def rejouer_les_checks_ouverts(
     for incident in ouverts:
         details = incident.details or {}
         bloc = BLOCS_PAR_IDENTIFIANT.get(str(details.get("bloc", "")))
-        if bloc is None or not bloc.chapitres:
+        if bloc is None:
             continue
-        if touches is not None and not touches.intersection(bloc.chapitres):
+        # Le CHECK INITIAL n'a pas de chapitre publié : il juge la FICHE
+        # PROJET, le chapitre 0. Il était écarté ici, donc jamais rejugé : sa
+        # note bloquait la livraison jusqu'au bout sans que rien ne puisse la
+        # lever (`770e44df`, 12/12/2026 — règle 9).
+        numeros = bloc.chapitres or (0,)
+        if touches is not None and not touches.intersection(numeros):
             continue
         if budget_minimum is not None and budget_restant(job) < budget_minimum:
             break
@@ -1133,7 +1138,7 @@ def rejouer_les_checks_ouverts(
         client = client or get_claude_client()
 
         chapitres = list(
-            job.chapters.filter(chapter_number__in=bloc.chapitres)
+            job.chapters.filter(chapter_number__in=numeros)
             .order_by("chapter_number")
         )
         if not chapitres:

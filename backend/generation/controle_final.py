@@ -98,6 +98,12 @@ MAX_CHAPITRES_PAR_PASSE = 8
 #: cours par le plafond, et le chapitre resterait à moitié refait.
 MARGE_DE_BUDGET = Decimal("0.30")
 
+#: Ce qu'il faut garder pour retoucher une phrase : un appel court, sans
+#: commune mesure avec une réécriture. Rejeu `770e44df` (12/12/2026) : la
+#: relecture s'est arrêtée à 0,66 € du plafond, sous le seuil d'une réécriture,
+#: devant trois phrases à corriger.
+MARGE_DE_RETOUCHE = Decimal("0.10")
+
 #: Ce qu'une réécriture laisse toujours au REJEU des blocs qu'elle a touchés.
 #: Le rejeu (un relecteur Sonnet par bloc, quelques centimes) est ce qui ferme
 #: un blocage : sans réserve, les réécritures Opus consommaient tout le solde
@@ -125,6 +131,11 @@ class RapportRelecture:
     #: minimum (règle 1) : un rattrapage silencieusement raté ressemblerait à
     #: un dossier qui n'en a jamais eu besoin.
     chapitres_perdus: list[int] = field(default_factory=list)
+    #: Corrigés par remplacement de passages, sans réécriture (`retouche`).
+    chapitres_retouches: list[int] = field(default_factory=list)
+    #: Corrections ANNULÉES : le chapitre corrigé portait plus de défauts que
+    #: celui d'avant, on a remis celui d'avant.
+    corrections_refusees: list[int] = field(default_factory=list)
     #: Ce qui reste, dit en clair : un humain doit pouvoir le retrouver dans le
     #: document (règle 2).
     restantes: list[str] = field(default_factory=list)
@@ -132,7 +143,9 @@ class RapportRelecture:
 
     @property
     def a_corrige(self) -> bool:
-        return bool(self.chapitres_reecrits or self.chapitres_rattrapes)
+        return bool(
+            self.chapitres_reecrits or self.chapitres_rattrapes or self.chapitres_retouches
+        )
 
     def as_details(self) -> dict[str, Any]:
         return {
@@ -143,6 +156,8 @@ class RapportRelecture:
             "chapitres_reecrits": self.chapitres_reecrits,
             "chapitres_rattrapes": self.chapitres_rattrapes,
             "chapitres_perdus": self.chapitres_perdus,
+            "chapitres_retouches": self.chapitres_retouches,
+            "corrections_refusees": self.corrections_refusees,
             "restantes": self.restantes[:40],
             "motif_d_arret": self.motif_d_arret,
         }
@@ -181,6 +196,73 @@ def _motifs_par_chapitre(anomalies: list[Anomalie]) -> dict[int, list[str]]:
             motif += f" Passage concerné : « {anomalie.extrait.strip()} »."
         par_chapitre.setdefault(numero, []).append(motif)
     return par_chapitre
+
+
+def _defauts_par_chapitre(job: GenerationJob) -> dict[int, int] | None:
+    """Combien de défauts MESURÉS chaque chapitre porte — sans appel d'IA.
+
+    Les CHECK de bloc n'y sont pas : leur verdict date d'avant la correction et
+    ne change qu'au rejeu. `None` quand le gate ne peut pas juger : on ne
+    refuse pas une correction sur une mesure qu'on n'a pas (règle 1).
+    """
+    from .checks_blocs import INCIDENT_TYPE_CHECK_BLOC  # noqa: PLC0415
+    from .gate import run_delivery_gate  # noqa: PLC0415
+
+    try:
+        echecs = run_delivery_gate(job).failures
+    except Exception:  # noqa: BLE001 — sans mesure, pas de refus
+        return None
+    compte: dict[int, int] = {}
+    for echec in echecs:
+        if echec.check == INCIDENT_TYPE_CHECK_BLOC or echec.chapter_number is None:
+            continue
+        compte[echec.chapter_number] = compte.get(echec.chapter_number, 0) + 1
+    return compte
+
+
+_CHAMPS_D_UNE_VERSION = ("payload", "content", "operational_summary")
+
+
+def _retoucher(job: GenerationJob, chapitre: Any, motifs: list[str], *, client: Any) -> int:
+    """La retouche, qui ne lève jamais : une panne vaut « rien retouché »."""
+    from .retouche import retoucher_chapitre  # noqa: PLC0415
+
+    try:
+        return retoucher_chapitre(job, chapitre, motifs, client=client)
+    except Exception:  # noqa: BLE001 — la réécriture prend le relais
+        _log.exception(
+            "Relecture finale : retouche impossible (job %s, chapitre %s)",
+            job.id, chapitre.chapter_number,
+        )
+        return 0
+
+
+def _retoucher_la_fiche(job: GenerationJob, rapport: RapportRelecture, *, client: Any) -> None:
+    """Lève la note du CHECK INITIAL en retouchant la fiche projet, puis la rejuge.
+
+    La fiche n'est jamais RÉÉCRITE ici : vingt chapitres en sont partis, et une
+    fiche refaite à la fin ne les referait pas. Une retouche lui ajoute ce que
+    le relecteur réclame ; le rejeu dit s'il s'en satisfait.
+    """
+    from monitoring.models import IncidentStatus, OperationalIncident  # noqa: PLC0415
+
+    from .checks_blocs import INCIDENT_TYPE_CHECK_BLOC  # noqa: PLC0415
+    from .cost import budget_restant  # noqa: PLC0415
+
+    incident = OperationalIncident.objects.filter(
+        job=job, status=IncidentStatus.OPEN,
+        details__type=INCIDENT_TYPE_CHECK_BLOC, details__bloc="INITIAL",
+    ).first()
+    fiche = job.chapters.filter(chapter_number=0).first()
+    if incident is None or fiche is None:
+        return
+    if budget_restant(job) < MARGE_DE_RETOUCHE + RESERVE_DU_REJEU:
+        return
+    note = str((incident.details or {}).get("note_corrective", ""))
+    battement(job)
+    if note and _retoucher(job, fiche, [note], client=client):
+        rapport.chapitres_retouches.append(0)
+        _rejuger_les_blocs(job, [0], client=client)
 
 
 def _echecs_du_gate(job: GenerationJob) -> tuple[Any, ...] | None:
@@ -407,6 +489,7 @@ def _relire_et_corriger(
     # celui du chapitre absent, était le seul qu'elle ne traitait pas
     # (règle 9 : le contrôle et sa réparation ne regardaient pas la même chose).
     _refaire_les_chapitres_manquants(job, rapport, client=client)
+    _retoucher_la_fiche(job, rapport, client=client)
 
     #: La consigne donnée à chaque chapitre réécrit, pour ne pas la redonner.
     consignes_donnees: dict[int, list[str]] = {}
@@ -481,7 +564,7 @@ def _relire_et_corriger(
         if passe == max_passes:
             rapport.motif_d_arret = f"plafond de {max_passes} passes atteint"
             return rapport
-        if budget_restant(job) < MARGE_DE_BUDGET + RESERVE_DU_REJEU:
+        if budget_restant(job) < MARGE_DE_RETOUCHE + RESERVE_DU_REJEU:
             rapport.motif_d_arret = "budget du dossier épuisé"
             return rapport
 
@@ -501,8 +584,10 @@ def _relire_et_corriger(
         reecrits_cette_passe: list[int] = []
         budget_epuise = False
         cles = dict(job.chapters.values_list("chapter_number", "prompt_key"))
+        defauts = _defauts_par_chapitre(job)
         for numero in les_sources_en_dernier(ordre[:MAX_CHAPITRES_PAR_PASSE], cles):
-            if budget_restant(job) < MARGE_DE_BUDGET + RESERVE_DU_REJEU:
+            solde = budget_restant(job)
+            if solde < MARGE_DE_RETOUCHE + RESERVE_DU_REJEU:
                 # On sort de la boucle, pas de la relecture : ce qui vient
                 # d'être réécrit doit encore être rejugé.
                 budget_epuise = True
@@ -511,13 +596,27 @@ def _relire_et_corriger(
             if chapitre is None:
                 continue
             battement(job)
+            avant = {champ: getattr(chapitre, champ) for champ in _CHAMPS_D_UNE_VERSION}
+            # LA RETOUCHE D'ABORD, une fois par chapitre : remplacer la phrase
+            # fautive coûte vingt fois moins qu'une réécriture et ne touche pas
+            # aux paragraphes justes. Un chapitre déjà retouché dont les motifs
+            # reviennent est réécrit — la retouche n'a pas suffi.
+            retouche = numero not in rapport.chapitres_retouches and bool(
+                _retoucher(job, chapitre, par_chapitre[numero], client=client)
+            )
+            if not retouche and solde < MARGE_DE_BUDGET + RESERVE_DU_REJEU:
+                # Plus de quoi réécrire : on continue, un autre chapitre peut
+                # encore se retoucher.
+                budget_epuise = True
+                continue
             try:
-                regenerate_chapter(
-                    job,
-                    chapitre,
-                    client=client,
-                    corrective_note=consigne_de_correction(par_chapitre[numero]),
-                )
+                if not retouche:
+                    regenerate_chapter(
+                        job,
+                        chapitre,
+                        client=client,
+                        corrective_note=consigne_de_correction(par_chapitre[numero]),
+                    )
             except Exception:  # noqa: BLE001 — un chapitre qui résiste n'arrête pas la relecture
                 _log.exception(
                     "Relecture finale : chapitre %s non réécrit (job %s)", numero, job.id
@@ -531,9 +630,22 @@ def _relire_et_corriger(
                 # autres appelants réécrivent aussi.
                 continue
             consignes_donnees[numero] = par_chapitre[numero]
+            # UNE CORRECTION QUI DÉGRADE EST ANNULÉE. Rejeu `770e44df` : 24
+            # anomalies avant la relecture, 26 après — deux des notes restantes
+            # venaient de chapitres qu'elle venait de réécrire.
+            apres = _defauts_par_chapitre(job)
+            if (
+                defauts is not None and apres is not None
+                and apres.get(numero, 0) > defauts.get(numero, 0)
+            ):
+                type(chapitre).objects.filter(pk=chapitre.pk).update(**avant)
+                rapport.corrections_refusees.append(numero)
+                continue
+            defauts = apres if apres is not None else defauts
             reecrits_cette_passe.append(numero)
-            if numero not in rapport.chapitres_reecrits:
-                rapport.chapitres_reecrits.append(numero)
+            cible = rapport.chapitres_retouches if retouche else rapport.chapitres_reecrits
+            if numero not in cible:
+                cible.append(numero)
 
         _rejuger_les_blocs(job, reecrits_cette_passe, client=client)
         if budget_epuise:
