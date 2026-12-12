@@ -775,6 +775,39 @@ route ne l'expose).
 
 **Verdict** : **blocked** — mécanisme prouvé, livraison toujours retenue.
 
+## 2026-12-12 — Rejeu `f104f4d0` du brief `8d7c66a6` (étude de marché, hors espace, non envoyé)
+
+**Ce qui était testé** : commit `bd395be` — retouche ciblée d'une phrase,
+annulation d'une correction qui dégrade, fiche projet rejugée en fin de
+parcours.
+
+**Mesure** : dossier `failed`, 22 chapitres sur 23, 9,69 € pour un plafond de
+rédaction de 9,50 €. Le chapitre 22 n'a pas été écrit ; la relecture finale n'a
+pas tourné. Aucun des trois mécanismes testés n'a donc été exercé.
+
+Relevé sur les 22 chapitres écrits : blocs H et I refusés puis réécrits pendant
+la rédaction (CHECK 8 et 9 toujours ouverts après reprise) ; acteurs nommés 20
+lus, 0 absent ; 5 lieux, 0 absent ; chiffres hors socle 3 ; objet des chiffres
+6 ; visuels 7 (avertissements).
+
+**Lecture** : la reprise d'un chapitre ne se paie que sur le surplus du budget
+depuis le 29/09/2026 (`reprise_financable`) ; la reprise d'un BLOC, qui réécrit
+jusqu'à trois chapitres, ne posait pas la question. Deux blocs réécrits ont
+pris ce qui revenait au dernier chapitre. Et un plafond atteint avec un seul
+chapitre restant faisait échouer tout le dossier, alors que la relecture finale
+sait écrire un chapitre manquant sur son enveloppe — elle n'était jamais
+atteinte.
+
+**Correctif** : la reprise d'un bloc réserve d'abord les chapitres restants ;
+sans surplus, la note reste un incident ouvert pour la relecture finale. Quand
+le plafond tombe et que la moitié de l'enveloppe de correction couvre ce qui
+reste à écrire, les chapitres non écrits deviennent des trous nommés et le
+dossier suit la fin normale. Au-delà, il s'arrête comme avant.
+
+**Verdict** : **discard** — la génération n'a rien prouvé de ce qu'elle
+testait ; elle a montré un défaut de budget, corrigé en code, non encore
+vérifié sur un dossier réel.
+
 ## Règles de tenue du journal
 
 - On ajoute une ligne au tableau **à chaque génération réelle**, immédiatement après le rapport gate.

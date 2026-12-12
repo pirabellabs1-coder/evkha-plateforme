@@ -359,3 +359,142 @@ def test_un_check_interrompu_par_le_plafond_ouvre_son_incident(
     incident = OperationalIncident.objects.get(job=job)
     assert "interrompu par le plafond" in incident.title
     assert incident.details["note_corrective"] == "Ch. 2 : x"
+
+
+@override_settings(EVKHA_SOCLE_ENABLED=True)
+def test_un_plafond_a_un_chapitre_de_la_fin_ne_fait_plus_echouer(
+    job: GenerationJob, traces: _Traces, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Étude `f104f4d0` (12/12/2026) : plafond au chapitre 21 sur 22, dossier
+    `failed` à 9,69 €, aucun document. Le chapitre manquant devient un trou
+    nommé que la relecture finale écrit sur son enveloppe."""
+    from generation.runner import MOTIF_NON_ECRIT_PLAFOND
+
+    dernier = max(job.chapters.values_list("chapter_number", flat=True))
+    _plafond_au_check_du_chapitre(monkeypatch, dernier - 1)
+
+    moteur.run_generation_job(job)
+    job.refresh_from_db()
+
+    assert job.status == "done"
+    assert dernier not in traces.structures
+    manquant = job.chapters.get(chapter_number=dernier)
+    assert manquant.status == ChapterStatus.FAILED
+    assert manquant.error_message == MOTIF_NON_ECRIT_PLAFOND
+
+
+@override_settings(EVKHA_SOCLE_ENABLED=True)
+def test_un_payload_perime_ne_part_pas_a_la_place_du_chapitre_non_ecrit(
+    job: GenerationJob, traces: _Traces, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Le chapitre non écrit garde le payload d'un socle invalidé : en ÉCHEC,
+    le rendu ne l'assemble pas. « Lisible » l'aurait fait partir tel quel."""
+    dernier = max(job.chapters.values_list("chapter_number", flat=True))
+    job.chapters.filter(chapter_number=dernier).update(
+        payload={"chapitre": 0, "titre": "ancien socle", "resume": "périmé"}
+    )
+    _plafond_au_check_du_chapitre(monkeypatch, dernier - 1)
+
+    moteur.run_generation_job(job)
+
+    assert job.chapters.get(chapter_number=dernier).status == ChapterStatus.FAILED
+
+
+@override_settings(EVKHA_SOCLE_ENABLED=True)
+def test_le_check_du_bloc_non_ecrit_laisse_un_incident(
+    job: GenerationJob, traces: _Traces, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Le bloc que fermait le chapitre non écrit n'a pas été contrôlé : ce
+    silence ne doit pas se lire comme un succès (règle 1)."""
+    from monitoring.models import OperationalIncident
+
+    dernier = max(job.chapters.values_list("chapter_number", flat=True))
+    _plafond_au_check_du_chapitre(monkeypatch, dernier - 1)
+
+    moteur.run_generation_job(job)
+
+    titres = list(OperationalIncident.objects.filter(job=job).values_list("title", flat=True))
+    assert any("non execute" in t for t in titres), titres
+
+
+def test_l_enveloppe_ne_couvre_pas_un_document_a_moitie_ecrit(job: GenerationJob) -> None:
+    """Contre-épreuve de la borne : un chapitre, oui ; dix-sept, non ; zéro, non."""
+    from generation.cost import enveloppe_couvre_les_chapitres
+
+    assert enveloppe_couvre_les_chapitres(job, 1)
+    assert not enveloppe_couvre_les_chapitres(job, 17)
+    assert not enveloppe_couvre_les_chapitres(job, 0)
+
+
+def _bloc_refuse(monkeypatch: pytest.MonkeyPatch, *, surplus: bool) -> list[int]:
+    """Un CHECK de bloc refusé ; rend la liste des chapitres réécrits."""
+    from generation.checks_blocs import CheckResult
+
+    refus = CheckResult(bloc_identifiant="A", verdict="fix", note_corrective="Ch. 2 : x")
+    monkeypatch.setattr(moteur, "check_bloc", lambda *a, **k: refus)
+    monkeypatch.setattr(
+        "generation.cost.reprise_financable", lambda _job, **_k: surplus
+    )
+    reecrits: list[int] = []
+
+    def _reecrire(_job: Any, chapitre: Any, **_k: Any) -> None:
+        reecrits.append(chapitre.chapter_number)
+
+    monkeypatch.setattr(moteur, "regenerate_chapter", _reecrire)
+    return reecrits
+
+
+def test_sans_surplus_un_bloc_refuse_n_est_pas_reecrit(
+    job: GenerationJob, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Étude `f104f4d0` : deux blocs réécrits sans réserve pour la suite. Sans
+    surplus, la note reste un incident ouvert pour la relecture finale."""
+    from generation.checks_blocs import BLOCS_PAR_IDENTIFIANT
+    from monitoring.models import OperationalIncident
+
+    bloc = BLOCS_PAR_IDENTIFIANT["A"]
+    reecrits = _bloc_refuse(monkeypatch, surplus=False)
+    job.chapters.filter(chapter_number__in=bloc.chapitres).update(status=ChapterStatus.DONE)
+    chapitres = list(job.chapters.filter(chapter_number__in=bloc.chapitres))
+
+    moteur._executer_check_avec_retry(job, bloc, chapitres=chapitres, client=None)  # type: ignore[arg-type]
+
+    assert reecrits == []
+    incident = OperationalIncident.objects.get(job=job)
+    assert "non repris" in incident.title
+    assert incident.details["type"] == "check_bloc_non_resolu"
+    assert incident.details["note_corrective"] == "Ch. 2 : x"
+
+
+def test_avec_surplus_un_bloc_refuse_est_reecrit(
+    job: GenerationJob, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Contre-épreuve : quand le budget le permet, rien ne change."""
+    from generation.checks_blocs import BLOCS_PAR_IDENTIFIANT
+
+    bloc = BLOCS_PAR_IDENTIFIANT["A"]
+    reecrits = _bloc_refuse(monkeypatch, surplus=True)
+    job.chapters.filter(chapter_number__in=bloc.chapitres).update(status=ChapterStatus.DONE)
+    chapitres = list(job.chapters.filter(chapter_number__in=bloc.chapitres))
+
+    moteur._executer_check_avec_retry(job, bloc, chapitres=chapitres, client=None)  # type: ignore[arg-type]
+
+    assert reecrits == list(bloc.chapitres)
+
+
+def test_la_reserve_compte_chaque_chapitre_que_la_reprise_reecrit(
+    job: GenerationJob, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Trois chapitres réécrits réservent trois fois ce qu'en réserve un seul."""
+    from decimal import Decimal
+
+    from generation import cost
+
+    monkeypatch.setattr(cost, "cout_estime_d_un_chapitre", lambda _job: Decimal("1"))
+    a_ecrire = job.chapters.exclude(status=ChapterStatus.DONE).count()
+    monkeypatch.setattr(cost, "budget_restant", lambda _job: Decimal(a_ecrire + 2))
+
+    assert cost.reprise_financable(job)
+    assert cost.reprise_financable(job, reprises=2)
+    assert not cost.reprise_financable(job, reprises=3)
+

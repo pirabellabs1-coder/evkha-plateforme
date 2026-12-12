@@ -738,6 +738,26 @@ def run_generation_job(
                     job.id, exc,
                 )
                 break
+            # IL RESTE PEU À ÉCRIRE : LA RELECTURE FINALE L'ÉCRIRA.
+            #
+            # Étude `f104f4d0` (12/12/2026) : le plafond tombe au chapitre 21
+            # sur 22, et le dossier passait `failed` — 9,69 € dépensés, vingt-
+            # deux chapitres écrits, aucun document. La relecture finale sait
+            # rattraper un chapitre en échec, sur son enveloppe ; elle n'était
+            # jamais atteinte. Quand cette enveloppe couvre ce qui reste, les
+            # chapitres non écrits deviennent des trous NOMMÉS et le dossier
+            # suit la fin normale. Au-delà, il s'arrête comme avant.
+            non_ecrits = _chapitres_non_ecrits(chapter, chapters[rang + 1:])
+            if _confier_la_fin_a_la_relecture(job, non_ecrits):
+                if not controle_du_bloc_lance:
+                    _signaler_le_controle_non_execute(job, chapter)
+                _log.warning(
+                    "Job %s : plafond atteint (%s), %s chapitre(s) non écrit(s) "
+                    "%s — confiés à la relecture finale, sur son enveloppe.",
+                    job.id, exc, len(non_ecrits),
+                    [c.chapter_number for c in non_ecrits],
+                )
+                break
             # L'incident budget est deja ouvert par le Cost Engine ; le chapitre
             # courant a un contenu valide. On stoppe juste le job proprement.
             GenerationJob.objects.filter(pk=job.pk).update(
@@ -808,6 +828,51 @@ def _le_rendu_sait_encore_le_lire(job: GenerationJob, chapitre: ChapterGeneratio
     if _moteur_structure(job):
         return bool(chapitre.payload)
     return bool((chapitre.content or "").strip())
+
+
+#: Motif posé sur un chapitre que le plafond a empêché d'écrire.
+MOTIF_NON_ECRIT_PLAFOND = (
+    "Non écrit : plafond de dépense atteint pendant la rédaction. "
+    "À rattraper par la relecture finale, sur son enveloppe."
+)
+
+
+def _chapitres_non_ecrits(
+    courant: ChapterGeneration, suivants: list[ChapterGeneration]
+) -> list[ChapterGeneration]:
+    """Ce que CE run n'a pas écrit quand le plafond tombe.
+
+    Le chapitre courant en fait partie s'il n'est pas terminé. On le juge sur
+    son STATUT, pas sur « a-t-il un payload » : après `regenerer_socle`, un
+    chapitre en attente garde le payload d'un socle invalidé, et le dire écrit
+    enverrait ce texte-là (relecture du 03/11/2026).
+    """
+    courant.refresh_from_db(fields=["status"])
+    en_tete = [] if courant.status == ChapterStatus.DONE else [courant]
+    return en_tete + list(suivants)
+
+
+def _confier_la_fin_a_la_relecture(
+    job: GenerationJob, non_ecrits: list[ChapterGeneration]
+) -> bool:
+    """Passe les chapitres non écrits en ÉCHEC nommé si l'enveloppe les couvre.
+
+    Rend False sans rien toucher quand il en reste trop : le dossier s'arrête
+    alors comme avant. En ÉCHEC, et non en attente : c'est le seul état que le
+    rattrapage reconnaît, et celui que le rendu n'assemble pas — un payload
+    périmé ne part donc pas à leur place. Les CHECK de bloc qu'ils auraient
+    fermés n'ont pas eu lieu : on le dit (règle 1).
+    """
+    from .cost import enveloppe_couvre_les_chapitres  # noqa: PLC0415
+
+    if not enveloppe_couvre_les_chapitres(job, len(non_ecrits)):
+        return False
+    ChapterGeneration.objects.filter(pk__in=[c.pk for c in non_ecrits]).update(
+        status=ChapterStatus.FAILED, error_message=MOTIF_NON_ECRIT_PLAFOND,
+    )
+    for chapitre in non_ecrits:
+        _signaler_le_controle_non_execute(job, chapitre)
+    return True
 
 
 def _tous_les_chapitres_sont_rendables(job: GenerationJob) -> bool:
@@ -1456,6 +1521,32 @@ def _executer_check_avec_retry(
             "Job %s : CHECK INITIAL non resolu apres %s reprise(s). La redaction "
             "continue ; le gate tranchera sur le document. Note : %s",
             job.id, _MAX_CHECK_RETRIES, result.note_corrective[:300],
+        )
+        return
+
+    # UNE REPRISE DE BLOC SE PAIE SUR LE SURPLUS, COMME UNE REPRISE DE CHAPITRE.
+    #
+    # Étude `f104f4d0` (12/12/2026) : les blocs H et I sont réécrits — six
+    # chapitres — sans que rien ne demande s'il resterait de quoi écrire la
+    # suite, et le plafond coupe le dossier à un chapitre de la fin. La règle
+    # existait pour la reprise d'un chapitre (`reprise_financable`, 29/09/2026)
+    # et pas pour celle d'un bloc, qui en réécrit jusqu'à trois. Sans surplus,
+    # la note reste un incident ouvert : la relecture finale la lit, et la
+    # corrige sur son enveloppe.
+    from .cost import reprise_financable  # noqa: PLC0415
+
+    if not reprise_financable(job, reprises=len(chapitres)):
+        _log_incident_check(
+            job, bloc, result.note_corrective,
+            titre=(
+                f"CHECK {bloc.check_numero} (bloc {bloc.identifiant}) non repris "
+                "- budget reserve aux chapitres restants"
+            ),
+        )
+        _log.warning(
+            "Job %s : CHECK %s (bloc %s) refusé, reprise non financée — le "
+            "budget restant est réservé aux chapitres à écrire.",
+            job.id, bloc.check_numero, bloc.identifiant,
         )
         return
 

@@ -766,8 +766,12 @@ def cout_estime_d_un_chapitre(job: GenerationJob) -> Decimal:
     return moyenne * _MARGE_SUR_LE_CHAPITRE
 
 
-def reprise_financable(job: GenerationJob) -> bool:
+def reprise_financable(job: GenerationJob, *, reprises: int = 1) -> bool:
     """Une reprise se paie-t-elle sur le SURPLUS du budget ?
+
+    `reprises` : le nombre de chapitres que la reprise réécrit. Un CHECK de
+    bloc en réécrit jusqu'à trois d'un coup ; le compter pour un seul, c'est
+    laisser passer une dépense trois fois plus grande que celle qu'on a jugée.
 
     Reprise ÉCLORE `bf98827c` (29/09/2026) : 32 reprises ont été payées sans
     que rien ne demande s'il resterait de quoi écrire la suite, et le plafond a
@@ -781,8 +785,40 @@ def reprise_financable(job: GenerationJob) -> bool:
     plafond.
     """
     a_ecrire = job.chapters.exclude(status=ChapterStatus.DONE).count()
-    reserve = cout_estime_d_un_chapitre(job) * (a_ecrire + 1)
+    reserve = cout_estime_d_un_chapitre(job) * (a_ecrire + max(reprises, 1))
     return budget_restant(job) >= reserve
+
+
+#: Ce que l'écriture des chapitres manquants peut prendre à l'enveloppe. Le
+#: reste demeure à la correction, qui est sa raison d'être : une enveloppe
+#: entièrement passée à écrire rendrait un document complet et jamais relu.
+_PART_DE_L_ENVELOPPE_POUR_ECRIRE = Decimal("0.5")
+
+
+def enveloppe_couvre_les_chapitres(job: GenerationJob, nombre: int) -> bool:
+    """L'enveloppe de correction suffit-elle à écrire `nombre` chapitres ?
+
+    Étude `f104f4d0` (12/12/2026) : 22 chapitres sur 23 écrits, le plafond de
+    rédaction tombe, et le dossier finit `failed` — 9,69 € dépensés, aucun
+    document. La relecture finale sait pourtant écrire un chapitre manquant
+    (`controle_final._refaire_les_chapitres_manquants`), sur son enveloppe.
+    Elle n'était jamais atteinte : un dossier `failed` ne se relit pas.
+
+    La borne est une part de l'enveloppe du livrable, et rien de plus : au-delà,
+    le dossier s'arrête comme avant. Un document auquel il manque la moitié
+    de ses chapitres n'est pas « presque fini », et l'enveloppe ne l'écrirait
+    pas.
+    """
+    if nombre <= 0:
+        return False
+    enveloppe = ENVELOPPE_DE_CORRECTION.get(str(job.deliverable_type), Decimal("0"))
+    # Jamais moins qu'un chapitre type : une moyenne tirée de chapitres peu
+    # coûteux ferait passer n'importe quel nombre de chapitres pour finançable.
+    par_chapitre = max(
+        cout_estime_d_un_chapitre(job),
+        estimate_call_cost_eur(*_CHAPITRE_TYPE_TOKENS) * _MARGE_SUR_LE_CHAPITRE,
+    )
+    return par_chapitre * nombre <= enveloppe * _PART_DE_L_ENVELOPPE_POUR_ECRIRE
 
 
 def enforce_budget(job: GenerationJob, *, current_total: Decimal | None = None) -> None:
