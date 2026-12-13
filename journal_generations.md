@@ -808,6 +808,21 @@ dossier suit la fin normale. Au-delà, il s'arrête comme avant.
 testait ; elle a montré un défaut de budget, corrigé en code, non encore
 vérifié sur un dossier réel.
 
+## 2026-12-13 — Reprise `f104f4d0` (étude de marché, hors espace, sans envoi) après `76c435b`
+
+- **Ce qui était testé** : la correction finale sur un dossier réel (retouche ciblée, annulation des corrections qui dégradent, `bd395be`) et la reprise d'un dossier arrêté au plafond à un chapitre de la fin (`76c435b`).
+- **Déroulé** : reprise par `relaunch/`, chapitre 22 écrit, 23 chapitres sur 23, puis relecture finale : 2 passes, arrêt « budget du dossier épuisé ».
+- **Coût** : 9,6907 € avant reprise, 12,1102 € à la fin, soit 2,42 € de reprise. Le plafond total de 12,00 € est dépassé de 0,11 €.
+- **Correction finale** : chapitres retouchés 1, 2, 13, 17, 18 ; chapitres réécrits 12, 14, 15, 16, 19, 20, 22 ; aucune correction refusée ; aucun chapitre perdu.
+- **Mesure** : 31 anomalies au départ, 31 à l'arrivée. Gate `blocked`, 13 motifs `check_bloc_non_resolu` sur cinq blocs (A, G, H, I, J) contre 11 avant la reprise. Restent aussi : visuels 8, objet des chiffres 6, chiffres hors socle 2 (« 0,6 % », « 500 000 € »), couverture du socle 1, méta-discours 1. Figures : 12 demandées, 3 obtenues, 7 en tableau.
+- **Ce que cela prouve** : la relecture finale tourne sur un dossier repris et retouche sans rien perdre. Elle ne prouve PAS qu'elle corrige : douze chapitres touchés pour 2,42 €, zéro anomalie en moins.
+- **Défauts nommés** :
+  1. la relecture dépense toute son enveloppe sans faire baisser le compte ; elle ne mesure pas son effet entre deux passes avant de continuer à payer ;
+  2. le bloc J garde un motif « CHECK non exécuté : plafond atteint » alors que le chapitre 22 a été écrit ensuite : le contrôle du bloc n'est pas rejoué après la reprise ;
+  3. les notes de bloc H et I reviennent telles quelles (« défaut toujours présent ») : la réécriture ne traite pas ce que le relecteur demande ;
+  4. dépassement de 0,11 € du plafond total.
+- **Verdict** : **discard**. Le document n'est pas meilleur et reste bloqué.
+
 ## Règles de tenue du journal
 
 - On ajoute une ligne au tableau **à chaque génération réelle**, immédiatement après le rapport gate.
