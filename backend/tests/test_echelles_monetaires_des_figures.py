@@ -124,14 +124,14 @@ def test_l_echelle_d_un_axe_garde_le_sommet_lisible() -> None:
     """
     socle = _socle(
         _donnee("mondial", 300.0, "MdEUR"),
-        _donnee("national", 4_500.0, "MEUR"),
+        _donnee("national", 45_000.0, "MEUR"),
     )
 
     resolution = resoudre(socle, "barres", ["mondial", "national"])
 
     assert resolution.retenu, resolution.motif
     valeurs = resolution.donnees["valeurs"]  # type: ignore[index]
-    assert valeurs == pytest.approx([300.0, 4.5])
+    assert valeurs == pytest.approx([300.0, 45.0])
     assert 1 <= max(valeurs) < 1000, valeurs
 
 

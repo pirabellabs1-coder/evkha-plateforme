@@ -24,10 +24,12 @@ appliques a cote — voir Vague 3 pour le nettoyage des anciens modules.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from decimal import Decimal
+from typing import Any
 
 from django.conf import settings
 from django.utils import timezone
@@ -41,6 +43,8 @@ from .coherence import (
     generated_facts_as_context,
 )
 from .models import ChapterGeneration, GenerationJob
+
+_log = logging.getLogger(__name__)
 
 # ── Definition des blocs (source : manuel §6 p. 7) ──────────────────────────
 
@@ -339,6 +343,11 @@ class CheckResult:
     # Nombre de consultations de l'advisor pendant ce CHECK. 0 sur un bloc
     # conseille = l'executeur a estime pouvoir trancher seul.
     advisor_calls: int = 0
+    # Vrai quand le relecteur n'a rendu AUCUN verdict exploitable : reponse
+    # illisible, ou « fix » sans un seul defaut nomme. Le bloc reste bloque
+    # (`est_ok` faux — regle 1), mais sa note n'est pas une consigne : personne
+    # n'a constate de defaut, et rien ne doit etre reecrit sur cette base.
+    non_juge: bool = False
 
     @property
     def est_ok(self) -> bool:
@@ -816,20 +825,91 @@ def _extraire_json(brut: str) -> dict:
         return {}
 
 
+#: Ce qu'un JSON COUPE laisse encore lire : chaque champ complet, un par un.
+_VERDICT_LISIBLE_RE = re.compile(r'"verdict"\s*:\s*"(pass|fix)"', re.IGNORECASE)
+_NOTE_LISIBLE_RE = re.compile(r'"note_corrective"\s*:\s*("(?:[^"\\]|\\.)*")')
+_REPONSE_LISIBLE_RE = re.compile(r"\{[^{}]*\}")
+
+#: Les reponses qui nomment un defaut (« non », « partiel », « partiellement »).
+_REPONSE_NEGATIVE_RE = re.compile(r"^\s*(?:non|partiel)", re.IGNORECASE)
+
+
+def _lire_ce_qui_reste(brut: str) -> dict[str, Any]:
+    """Les champs encore entiers d'une reponse dont le JSON ne se lit pas.
+
+    Une reponse coupee par le plafond de sortie n'est pas vide : le verdict est
+    son premier champ, les reponses aux questions suivent, puis la note. Jeter
+    le tout parce que la derniere accolade manque faisait dire « defaut sans
+    note explicite » a un relecteur qui avait ecrit sa note en toutes lettres.
+    """
+    verdict = _VERDICT_LISIBLE_RE.search(brut or "")
+    if verdict is None:
+        return {}
+    lu: dict[str, Any] = {"verdict": verdict.group(1).lower()}
+    note = _NOTE_LISIBLE_RE.search(brut)
+    if note is not None:
+        try:
+            lu["note_corrective"] = json.loads(note.group(1))
+        except (json.JSONDecodeError, ValueError):
+            pass
+    reponses = []
+    for objet in _REPONSE_LISIBLE_RE.findall(brut):
+        try:
+            entree = json.loads(objet)
+        except (json.JSONDecodeError, ValueError):
+            continue
+        if isinstance(entree, dict) and "reponse" in entree:
+            reponses.append(entree)
+    lu["reponses_questions"] = reponses
+    return lu
+
+
+def _note_des_reponses(payload: dict[str, Any]) -> str:
+    """La note que le relecteur n'a pas ecrite, tiree de ses propres reponses.
+
+    Il a repondu « non » ou « partiel » a une question, avec un commentaire :
+    le defaut est nomme, il est seulement range au mauvais endroit.
+    """
+    lignes = []
+    for entree in payload.get("reponses_questions", []) or []:
+        if not isinstance(entree, dict):
+            continue
+        reponse = str(entree.get("reponse", ""))
+        commentaire = str(entree.get("commentaire", "")).strip()
+        if commentaire and _REPONSE_NEGATIVE_RE.match(reponse):
+            numero = entree.get("numéro", entree.get("numero", "?"))
+            lignes.append(f"Question {numero} ({reponse.strip()}) : {commentaire}")
+    return "\n".join(lignes)
+
+
 def _construire_result(bloc: BlocDefinition, raw: str, client_result) -> CheckResult:
-    payload = _extraire_json(raw)
+    payload = _extraire_json(raw) or _lire_ce_qui_reste(raw)
 
-    verdict = str(payload.get("verdict", "fix")).strip().lower()
-    if verdict not in {"pass", "fix"}:
-        # Reponse hors format : on prend le parti conservateur (regenerer).
-        verdict = "fix"
-
-    note = str(payload.get("note_corrective", "")).strip()
+    # ## Un relecteur qui ne dit rien n'a rien constate (14/12/2026)
+    #
+    # Etude `f104f4d0` : le CHECK FINAL revient sans verdict lisible, deux fois.
+    # Le code d'avant en faisait un « fix » muni d'une note fabriquee — « defaut
+    # sans note explicite, reprends l'ensemble du bloc » — et cette phrase
+    # partait au redacteur comme une consigne : les chapitres 21 et 22 reecrits
+    # a l'aveugle, pour un defaut que personne n'avait nomme (regle 2 : un motif
+    # doit etre trouvable dans le document).
+    #
+    # Trois cas, et un seul ou l'on ne sait vraiment rien :
+    #   - verdict et note lisibles, meme dans un JSON coupe : on les prend ;
+    #   - « fix » sans note, mais une reponse « non » commentee : c'est la note ;
+    #   - ni l'un ni l'autre : le bloc N'EST PAS JUGE. Il reste bloque — on ne
+    #     peut pas juger, donc on echoue (regle 1) — mais rien n'est reecrit.
+    verdict = str(payload.get("verdict", "")).strip().lower()
+    note = str(payload.get("note_corrective", "") or "").strip()
     if verdict == "fix" and not note:
+        note = _note_des_reponses(payload)
+    non_juge = verdict not in {"pass", "fix"} or (verdict == "fix" and not note)
+    if non_juge:
+        verdict = "fix"
         note = (
-            "Le relecteur a signale un defaut sans note explicite. Reprends "
-            "l'ensemble du bloc en verifiant chaque question du CHECK "
-            f"{bloc.check_numero} du manuel."
+            f"Le relecteur du CHECK {bloc.check_numero} n'a rendu aucun verdict "
+            "exploitable : ce bloc n'a pas ete juge. Aucun defaut n'y a ete "
+            "constate ; c'est le controle qui est a refaire, pas le texte."
         )
 
     points: list[PointAEnrichir] = []
@@ -851,6 +931,7 @@ def _construire_result(bloc: BlocDefinition, raw: str, client_result) -> CheckRe
         model=getattr(client_result, "model", ""),
         raw_response=raw,
         advisor_calls=int(getattr(client_result, "advisor_calls", 0) or 0),
+        non_juge=non_juge,
     )
 
 
@@ -1012,11 +1093,15 @@ def check_bloc(
     cout_input = resultat_api.input_tokens
     cout_output = resultat_api.output_tokens
 
-    # Reponse illisible (JSON coupe ou hors format) : `_construire_result`
-    # retomberait sur 'fix', ce qui declencherait la regeneration de tout le
-    # bloc — cher — pour un defaut que personne n'a constate. On rejoue une
-    # fois le CHECK avant de conclure quoi que ce soit sur les chapitres.
-    if not _extraire_json(resultat_api.content):
+    # JSON illisible, ou « fix » sans un seul defaut nomme : on rejoue une fois
+    # le CHECK avant de conclure quoi que ce soit. Un JSON coupe se rejoue
+    # meme si son verdict se lit encore — il a perdu ses points d'enrichissement
+    # ; ce qui en reste lisible ne sert qu'apres ce second essai, pour ne pas
+    # jeter une note ecrite en toutes lettres.
+    if (
+        not _extraire_json(resultat_api.content)
+        or _construire_result(bloc, resultat_api.content, resultat_api).non_juge
+    ):
         resultat_api = client.complete(
             system=system,
             prompt=prompt,
@@ -1153,6 +1238,17 @@ def rejouer_les_checks_ouverts(
             job, bloc, chapitres, client=client,
             note_precedente="" if jamais_juge else note_d_avant,
         )
+        if resultat.non_juge:
+            # Le relecteur n'a rien rendu d'exploitable : l'incident reste tel
+            # qu'il etait. Remplacer une note precise par « bloc non juge »
+            # ferait perdre le seul defaut que quelqu'un ait nomme ; et un bloc
+            # jamais juge le reste, pour etre rejuge a la prochaine occasion.
+            _log.warning(
+                "Job %s : CHECK %s (bloc %s) rejoue sans verdict exploitable, "
+                "incident laisse en l'etat.",
+                job.id, bloc.check_numero, bloc.identifiant,
+            )
+            continue
         # Chaque note remplacée est GARDÉE, avec ce qui l'a remplacée. Sans
         # elle, un « défaut de la note précédente encore présent » ne se
         # vérifiait pas : on ne pouvait plus dire si le point avait été

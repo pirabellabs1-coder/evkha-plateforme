@@ -243,6 +243,7 @@ def test_le_chemin_automatique_ne_rejoue_jamais_un_check_de_bloc() -> None:
 class _ResultatCheck:
     def __init__(self, ok: bool) -> None:
         self.est_ok = ok
+        self.non_juge = False
         self.note_corrective = "" if ok else "Note fraîche sur le document actuel."
 
 

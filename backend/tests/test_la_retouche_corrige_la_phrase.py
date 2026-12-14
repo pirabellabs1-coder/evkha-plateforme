@@ -322,6 +322,7 @@ def test_le_rejeu_juge_la_fiche_et_ferme_son_incident(
 
     class _Verdict:
         est_ok = True
+        non_juge = False
         note_corrective = ""
 
     def _juger(j: Any, bloc: Any, chapitres: Any, **options: Any) -> _Verdict:
@@ -577,6 +578,7 @@ def test_le_relecteur_ne_recoit_pas_pour_note_d_avant_une_absence_de_jugement(
 
     class _Verdict:
         est_ok = False
+        non_juge = False
         note_corrective = "Ch. 22 : aligner le total."
 
     def _juger(j: Any, bloc: Any, chapitres: Any, **options: Any) -> _Verdict:

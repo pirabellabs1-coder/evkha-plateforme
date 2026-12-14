@@ -54,6 +54,7 @@ from dataclasses import dataclass
 from ..socle.schema import DonneeSocle, Socle, valeur_en_unites_de_base
 from .donnees_graphiques import (
     RAPPORT_D_ECHELLE_MAX,
+    RAPPORT_DES_BARRES_MAX,
     Resolution,
     _famille,
     radical_de,
@@ -96,7 +97,27 @@ class FigureReparee:
     ecartes: tuple[str, ...]
 
 
-def _groupes_de_meme_nature(socle: Socle, identifiants: Sequence[str]) -> list[list[str]]:
+#: Les découpages essayés, du plus large au plus serré : d'abord tout ce qui
+#: partage un axe, puis ce qui se compare encore EN BARRES. Sans le second, une
+#: demande « marché continental, national, total, accessible » refusée pour un
+#: rapport de 29 partait entière en tableau, alors que trois de ses quatre
+#: valeurs se dessinaient (`f104f4d0`, 14/12/2026).
+_PLAFONDS = (RAPPORT_D_ECHELLE_MAX, RAPPORT_DES_BARRES_MAX)
+
+
+def _groupes_a_essayer(socle: Socle, identifiants: Sequence[str]) -> list[list[str]]:
+    """Les groupes de chaque découpage, sans redite, les plus larges d'abord."""
+    groupes: list[list[str]] = []
+    for plafond in _PLAFONDS:
+        for groupe in _groupes_de_meme_nature(socle, identifiants, plafond):
+            if groupe not in groupes:
+                groupes.append(groupe)
+    return groupes
+
+
+def _groupes_de_meme_nature(
+    socle: Socle, identifiants: Sequence[str], plafond: float = RAPPORT_D_ECHELLE_MAX,
+) -> list[list[str]]:
     """Les identifiants présents dans le socle, groupés par nature, plus grands d'abord.
 
     Puis, dans chaque nature, par ORDRE DE GRANDEUR : un marché en milliards
@@ -119,7 +140,7 @@ def _groupes_de_meme_nature(socle: Socle, identifiants: Sequence[str]) -> list[l
         (
             paquet
             for groupe in groupes.values()
-            for paquet in par_ordre_de_grandeur(socle, groupe)
+            for paquet in par_ordre_de_grandeur(socle, groupe, plafond)
             if len(paquet) >= _DONNEES_MIN
         ),
         key=len,
@@ -133,8 +154,14 @@ def _en_base(donnee: DonneeSocle) -> float:
     return abs(convertie[0] if convertie is not None else donnee.valeur)
 
 
-def par_ordre_de_grandeur(socle: Socle, groupe: Sequence[str]) -> list[list[str]]:
+def par_ordre_de_grandeur(
+    socle: Socle, groupe: Sequence[str], plafond: float = RAPPORT_D_ECHELLE_MAX,
+) -> list[list[str]]:
     """Le groupe découpé en paquets dont le rapport max/min reste sous le plafond.
+
+    `plafond` : celui des axes communs par défaut ; celui des barres
+    (`RAPPORT_DES_BARRES_MAX`) pour un paquet qui doit se dessiner en barres —
+    un paquet s'y ferme dès qu'une série DÉPASSE le plafond, comme la règle.
 
     Ce sont les SÉRIES qui se comparent, comme dans les résolveurs
     (`donnees_graphiques.ecart_d_echelle_des_series`) : les exercices d'une
@@ -160,7 +187,12 @@ def par_ordre_de_grandeur(socle: Socle, groupe: Sequence[str]) -> list[list[str]
     plancher = 0.0
     for radical in sorted(echelles, key=echelles.__getitem__):
         echelle = echelles[radical]
-        if echelle and plancher and echelle / plancher >= RAPPORT_D_ECHELLE_MAX:
+        trop_loin = (
+            echelle / plancher > plafond
+            if plafond < RAPPORT_D_ECHELLE_MAX
+            else echelle / plancher >= plafond
+        ) if echelle and plancher else False
+        if trop_loin:
             paquets.append([])
             plancher = 0.0
         paquets[-1].extend(series[radical])
@@ -180,7 +212,7 @@ def pourquoi_irreparable(socle: Socle, type_demande: str, identifiants: Sequence
     """
     if type_demande in _FORMES_NON_REPARABLES:
         return f"forme `{type_demande}` non réparable"
-    groupes = _groupes_de_meme_nature(socle, identifiants)
+    groupes = _groupes_a_essayer(socle, identifiants)
     if not groupes:
         return "aucun groupe de deux données de même nature dans la demande"
     formes = (
@@ -206,7 +238,7 @@ def reparer_la_figure(
         if type_demande in _FORMES_REPAREES_EN_BARRES
         else list(dict.fromkeys([type_demande, _FORME_NEUTRE]))
     )
-    for groupe in _groupes_de_meme_nature(socle, identifiants):
+    for groupe in _groupes_a_essayer(socle, identifiants):
         for forme in formes:
             resolution = resoudre(socle, forme, groupe)
             if resolution.retenu:

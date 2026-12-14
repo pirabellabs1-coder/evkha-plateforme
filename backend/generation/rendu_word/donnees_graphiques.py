@@ -223,6 +223,52 @@ def ecart_d_echelle(valeurs: Sequence[float], unite: str) -> str:
     )
 
 
+#: Des BARRES côte à côte se lisent par leur longueur : au-delà de ce rapport,
+#: la petite n'est plus qu'un trait au pied de l'axe et la grande remplit le
+#: cadre — « des gros pavés noirs », dit Evangéline (étude `a6947890`,
+#: 01/11/2026 : 3,5 Md€ face à 176 Md€). Plus stricte que la borne des axes
+#: communs, parce qu'une courbe ou des séries groupées gardent une lecture là
+#: où deux barres n'en ont plus.
+RAPPORT_DES_BARRES_MAX = 20.0
+
+#: Les formes jugées : des barres côte à côte, une valeur par barre.
+#: L'entonnoir n'en est pas — il montre précisément des étages d'ordres de
+#: grandeur différents (marché total, accessible, visé).
+FORMES_EN_BARRES = frozenset({"barres", "barres_horizontales"})
+
+
+def ecart_des_barres(type_graphique: str, donnees: dict[str, Any] | None) -> str:
+    """Pourquoi ces barres ne se comparent pas à l'œil, ou « » si elles le peuvent.
+
+    ## Pourquoi cette règle vit ICI (14/12/2026)
+
+    Elle a d'abord été écrite dans `specification_figures`, APRÈS la
+    résolution. `resoudre` acceptait donc des barres jusqu'à mille fois l'une
+    de l'autre, et tout ce qui s'appuie sur lui avec : le catalogue proposait
+    au rédacteur — « une figure prise ici SERA dessinée » — des figures que la
+    spécification refusait ensuite, et la réparation n'était jamais tentée
+    puisque la figure « se dessinait ». Étude `f104f4d0` : 12 figures
+    demandées, 8 perdues, toutes les huit sur ce seul motif ; 35 abandons sur
+    une soixantaine dans les six dernières études mesurées. Deux seuils pour
+    une même question (règle 5).
+    """
+    if type_graphique not in FORMES_EN_BARRES:
+        return ""
+    valeurs = [
+        abs(float(v)) for v in (donnees or {}).get("valeurs") or []
+        if isinstance(v, (int, float)) and v
+    ]
+    if len(valeurs) < 2:
+        return ""
+    rapport = max(valeurs) / min(valeurs)
+    if rapport <= RAPPORT_DES_BARRES_MAX:
+        return ""
+    return (
+        f"la plus grande barre vaut {rapport:.0f} fois la plus petite : sur un "
+        "même axe, la petite disparaît et la grande remplit le cadre"
+    )
+
+
 def ecart_d_echelle_des_series(
     series: Sequence[tuple[str, Sequence[float]]], unite: str,
 ) -> str:
@@ -1508,4 +1554,11 @@ def resoudre(
     resolveur = RESOLVEURS.get(type_graphique)
     if resolveur is None:
         return Resolution(motif=f"type de graphique inconnu : {type_graphique!r}")
-    return resolveur(socle, type_graphique, identifiants)
+    resolution = resolveur(socle, type_graphique, identifiants)
+    # Jugé sur la forme RENDUE, quel que soit le résolveur qui l'a produite :
+    # un entonnoir ou un camembert reconverti en barres est des barres.
+    ecart = ecart_des_barres(resolution.type_graphique, resolution.donnees)
+    if ecart:
+        deja = f"{resolution.motif} ; " if resolution.motif else ""
+        return Resolution(motif=f"{deja}{ecart}")
+    return resolution

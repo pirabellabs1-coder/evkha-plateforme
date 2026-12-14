@@ -19,6 +19,7 @@ from .checks_blocs import (
     BLOCS_PAR_IDENTIFIANT,
     INCIDENT_TYPE_CHECK_BLOC,
     BlocDefinition,
+    CheckResult,
     bloc_pour_chapitre,
     check_bloc,
 )
@@ -1444,6 +1445,13 @@ def _executer_check_avec_retry(
     if result.est_ok:
         return
 
+    if result.non_juge:
+        # Aucun verdict exploitable, meme rejoue : personne n'a constate de
+        # defaut, donc rien ne se reecrit. Le bloc reste bloque, marque comme
+        # jamais juge ; la relecture finale le fait juger avant de corriger.
+        _signaler_le_bloc_non_juge(job, bloc, result)
+        return
+
     # Echec 1er passage : regenere chaque chapitre du bloc avec la note.
     #
     # Le CHECK INITIAL suit la MEME regle, et c'est un correctif du 05/08/2026.
@@ -1485,6 +1493,9 @@ def _executer_check_avec_retry(
                     note_precedente=result.note_corrective,
                 )
                 if result.est_ok:
+                    return
+                if result.non_juge:
+                    _signaler_le_bloc_non_juge(job, bloc, result)
                     return
         # LA FICHE REFUSEE NE TUE PLUS L'ETUDE.
         #
@@ -1551,7 +1562,7 @@ def _executer_check_avec_retry(
         return
 
     retries = 0
-    while retries < _MAX_CHECK_RETRIES and not result.est_ok:
+    while retries < _MAX_CHECK_RETRIES and not result.est_ok and not result.non_juge:
         retries += 1
         for chap in chapitres:
             try:
@@ -1611,11 +1622,49 @@ def _executer_check_avec_retry(
             job, bloc, chapitres, client=client, note_precedente=result.note_corrective,
         )
 
-    if not result.est_ok:
+    if result.non_juge:
+        _signaler_le_bloc_non_juge(job, bloc, result)
+    elif not result.est_ok:
         _log_incident_check(
             job, bloc, result.note_corrective,
             titre=f"CHECK {bloc.check_numero} (bloc {bloc.identifiant}) echoue apres retry",
         )
+
+
+def _signaler_le_bloc_non_juge(
+    job: GenerationJob, bloc: BlocDefinition, result: CheckResult
+) -> None:
+    """Le relecteur n'a rendu aucun verdict exploitable : on le dit, sans consigne.
+
+    L'incident garde de quoi comprendre POURQUOI la reponse ne se lisait pas —
+    sa longueur, son debut et sa fin. Sur `f104f4d0` (14/12/2026) il ne restait
+    que la phrase fabriquee a sa place, et plus aucun moyen de dire si la
+    reponse etait coupee, vide ou hors format.
+    """
+    brut = result.raw_response or ""
+    _log_incident_check(
+        job, bloc, result.note_corrective,
+        titre=(
+            f"CHECK {bloc.check_numero} (bloc {bloc.identifiant}) non juge "
+            "- reponse du relecteur inexploitable"
+        ),
+        severity=(
+            IncidentSeverity.HIGH if bloc.identifiant == "INITIAL"
+            else IncidentSeverity.MEDIUM
+        ),
+        jamais_juge=True,
+        diagnostic={
+            "tokens_de_sortie": result.output_tokens,
+            "longueur": len(brut),
+            "debut": brut[:400],
+            "fin": brut[-400:] if len(brut) > 400 else "",
+        },
+    )
+    _log.warning(
+        "Job %s : CHECK %s (bloc %s) sans verdict exploitable (%s tokens de "
+        "sortie) — bloc non juge, aucun chapitre reecrit.",
+        job.id, bloc.check_numero, bloc.identifiant, result.output_tokens,
+    )
 
 
 def _signaler_le_controle_non_execute(
@@ -1652,6 +1701,7 @@ def _log_incident_check(
     titre: str,
     severity: str = IncidentSeverity.MEDIUM,
     jamais_juge: bool = False,
+    diagnostic: dict[str, Any] | None = None,
 ) -> None:
     """Ouvre un incident (MEDIUM par defaut).
 
@@ -1680,6 +1730,7 @@ def _log_incident_check(
             # chapitres du bloc (`bc694571`, notes jusqu'à 3 070 caractères).
             "note_corrective": note,
             **({"jamais_juge": True} if jamais_juge else {}),
+            **({"reponse_inexploitable": diagnostic} if diagnostic else {}),
         },
     )
 

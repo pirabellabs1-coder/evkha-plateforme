@@ -2313,6 +2313,15 @@ def _check_blocs_evangeline(job: GenerationJob) -> list[GateFailure]:
         # 21.2 », precise et actionnable — restait lettre morte. Mesure sur
         # `cc0dfe14` (11/08/2026) : sept CHECK bloquants, sept chapitres
         # nommes dans le texte, zero routable.
+        #
+        # SAUF pour un bloc que personne n'a juge (`jamais_juge`) : sa note dit
+        # seulement pourquoi le controle n'a pas eu lieu. Portee par chaque
+        # chapitre, elle devenait une consigne de reecriture — les chapitres 21
+        # et 22 de `f104f4d0` reecrits le 13/12/2026 pour « un defaut sans note
+        # explicite ». Le bloc bloque toujours la livraison, par UN echec sans
+        # chapitre : ce qui est a refaire, c'est le controle, pas le texte.
+        if details.get("jamais_juge") is True:
+            chapitres = []
         for numero in chapitres or [None]:
             failures.append(GateFailure(
                 check="check_bloc_non_resolu",

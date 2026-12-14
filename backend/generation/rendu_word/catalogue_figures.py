@@ -41,7 +41,8 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .donnees_graphiques import FORMES_DE_PARTS, resoudre
+from ..socle.schema import nombre_francais
+from .donnees_graphiques import FORMES_DE_PARTS, RAPPORT_DES_BARRES_MAX, resoudre
 from .reparation_figures import par_ordre_de_grandeur
 
 if TYPE_CHECKING:
@@ -185,28 +186,48 @@ def figures_possibles(socle: Socle, *, limite: int = MAX_PROPOSITIONS) -> list[P
     # entonnoirs de suite tiendraient le compte en trahissant la demande —
     # « les graphes ne seront pas toujours les mêmes » (cliente).
     for rang, groupe in enumerate(_groupes_compatibles(socle)):
-        formes_de_serie = _formes_de_la_serie(groupe)
-        # Un regroupement LIBRE — des montants qui partagent une unité sans
-        # former un tout — n'admet pas les parts : « chiffre d'affaires, panier
-        # moyen » en camembert inventait un total qui n'existe nulle part.
-        formes = formes_de_serie or tuple(
-            forme
-            for decalage in range(len(_FORMES_SCALAIRES))
-            if (forme := _FORMES_SCALAIRES[(rang + decalage) % len(_FORMES_SCALAIRES)])
-            not in FORMES_DE_PARTS
-        )
-        for forme in formes:
-            resolution = resoudre(socle, forme, list(groupe))
-            if resolution.retenu:
-                propositions.append(Proposition(
-                    resolution.type_graphique or forme,
-                    tuple(groupe),
-                    _unite_commune(socle, groupe),
-                ))
-                break
+        proposition = _proposer(socle, groupe, rang)
+        if proposition is not None:
+            propositions.append(proposition)
+        else:
+            # Aucune forme ne tient le groupe entier — des barres à plus de
+            # vingt fois l'une de l'autre, un entonnoir de natures différentes.
+            # Ses sous-groupes qui se comparent EN BARRES, eux, se dessinent :
+            # sans eux le groupe sortait du catalogue, et le rédacteur
+            # recomposait de mémoire la figure refusée (`f104f4d0`,
+            # 14/12/2026 : huit figures perdues sur ce motif).
+            for sous_groupe in par_ordre_de_grandeur(socle, groupe, RAPPORT_DES_BARRES_MAX):
+                if len(sous_groupe) < _DONNEES_PAR_FIGURE_MIN or len(sous_groupe) == len(groupe):
+                    continue
+                proposition = _proposer(socle, tuple(sous_groupe), rang)
+                if proposition is not None:
+                    propositions.append(proposition)
         if len(propositions) >= limite:
             break
-    return propositions
+    return propositions[:limite]
+
+
+def _proposer(socle: Socle, groupe: tuple[str, ...], rang: int) -> Proposition | None:
+    """La première forme que le moteur de rendu accepte pour ce groupe."""
+    formes_de_serie = _formes_de_la_serie(groupe)
+    # Un regroupement LIBRE — des montants qui partagent une unité sans
+    # former un tout — n'admet pas les parts : « chiffre d'affaires, panier
+    # moyen » en camembert inventait un total qui n'existe nulle part.
+    formes = formes_de_serie or tuple(
+        forme
+        for decalage in range(len(_FORMES_SCALAIRES))
+        if (forme := _FORMES_SCALAIRES[(rang + decalage) % len(_FORMES_SCALAIRES)])
+        not in FORMES_DE_PARTS
+    )
+    for forme in formes:
+        resolution = resoudre(socle, forme, list(groupe))
+        if resolution.retenu:
+            return Proposition(
+                resolution.type_graphique or forme,
+                groupe,
+                _unite_commune(socle, groupe),
+            )
+    return None
 
 
 def _groupes_radar(socle: Socle) -> list[tuple[str, ...]]:
@@ -283,6 +304,11 @@ def bloc_figures_possibles(socle: Socle) -> str:
         "valeurs égales non plus ;\n"
         "- un même axe porte un même ORDRE DE GRANDEUR : un marché en milliards "
         "et un panier en euros ne se dessinent pas côte à côte ;\n"
+        "- des BARRES se comparent à l'œil : la plus grande ne dépasse pas "
+        f"{nombre_francais(RAPPORT_DES_BARRES_MAX)} fois la plus petite. Un marché "
+        "total à côté du chiffre d'affaires visé ne fait pas deux barres : "
+        "prends la figure de la liste, ou écris la phrase qui donne les deux "
+        "chiffres ;\n"
         "- un anneau, un camembert, des aires ou des barres empilées "
         "ADDITIONNENT leurs parts : jamais un résultat avec une trésorerie, ni "
         "un marché avec un apport ;\n"

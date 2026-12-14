@@ -256,6 +256,10 @@ def _retoucher_la_fiche(job: GenerationJob, rapport: RapportRelecture, *, client
     fiche = job.chapters.filter(chapter_number=0).first()
     if incident is None or fiche is None:
         return
+    if (incident.details or {}).get("jamais_juge") is True:
+        # Personne n'a jugé la fiche : sa note n'est pas un reproche, et il n'y
+        # a rien à retoucher (`_juger_les_blocs_jamais_juges` vient d'essayer).
+        return
     if budget_restant(job) < MARGE_DE_RETOUCHE + RESERVE_DU_REJEU:
         return
     note = str((incident.details or {}).get("note_corrective", ""))
@@ -715,7 +719,10 @@ def _juger_les_blocs_jamais_juges(job: GenerationJob, *, client: Any) -> None:
         job=job, status=IncidentStatus.OPEN,
         details__type=INCIDENT_TYPE_CHECK_BLOC, details__jamais_juge=True,
     ):
-        numeros.extend(int(n) for n in (incident.details or {}).get("chapitres", []))
+        # Le CHECK INITIAL n'a pas de chapitre publié : il juge la fiche, le 0.
+        numeros.extend(
+            int(n) for n in ((incident.details or {}).get("chapitres") or [0])
+        )
     if numeros:
         battement(job)
         _rejuger_les_blocs(job, numeros, client=client)

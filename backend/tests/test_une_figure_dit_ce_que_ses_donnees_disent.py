@@ -242,7 +242,7 @@ def test_un_anneau_ne_somme_pas_un_marche_et_un_apport() -> None:
     socle = _socle(
         _d("marche_regional_taille", "Taille du marché sur la zone", 1.6, "MEUR",
            perimetre=Perimetre.REGIONAL),
-        _d("apport", "Apport personnel du porteur", 40_000),
+        _d("apport", "Apport personnel du porteur", 100_000),
     )
 
     resolution = resoudre(socle, "anneau", ["marche_regional_taille", "apport"])

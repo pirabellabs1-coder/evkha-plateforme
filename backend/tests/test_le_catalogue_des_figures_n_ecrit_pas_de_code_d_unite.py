@@ -37,9 +37,9 @@ def _socle() -> Socle:
             _donnee("marche_national_taille", 1250, "MEUR"),
             _donnee("marche_regional_taille", 85, "MEUR"),
             _donnee("ca_actuel", 24852, "EUR"),
-            _donnee("panier_moyen", 45, "EUR"),
+            _donnee("budget_communication", 4500, "EUR"),
             _donnee("clientes_potentielles", 120000, "unite"),
-            _donnee("clientes_visees", 450, "unite"),
+            _donnee("clientes_visees", 9000, "unite"),
         ],
     )
 
