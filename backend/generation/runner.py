@@ -1640,6 +1640,7 @@ def _signaler_le_controle_non_execute(
             f"CHECK {bloc.check_numero} (bloc {bloc.identifiant}) non execute "
             "- plafond de depense"
         ),
+        jamais_juge=True,
     )
 
 
@@ -1650,8 +1651,13 @@ def _log_incident_check(
     *,
     titre: str,
     severity: str = IncidentSeverity.MEDIUM,
+    jamais_juge: bool = False,
 ) -> None:
     """Ouvre un incident (MEDIUM par defaut).
+
+    `jamais_juge` : aucun relecteur n'a lu ce bloc, la note dit seulement
+    pourquoi. La relecture finale le fait juger avant de corriger quoi que ce
+    soit (`controle_final._juger_les_blocs_jamais_juges`).
 
     Pour les CHECKs inter-bloc A-J : MEDIUM, le contenu reste livre (le gate
     final decide). Pour le CHECK INITIAL bloquant : HIGH (voir appelant).
@@ -1673,6 +1679,7 @@ def _log_incident_check(
             # rédacteur. Coupée à 2 000 caractères, elle perdait les derniers
             # chapitres du bloc (`bc694571`, notes jusqu'à 3 070 caractères).
             "note_corrective": note,
+            **({"jamais_juge": True} if jamais_juge else {}),
         },
     )
 

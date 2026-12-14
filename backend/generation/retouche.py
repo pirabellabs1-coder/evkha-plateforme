@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import copy
 import logging
+from dataclasses import dataclass
 from typing import Any
 
 from .models import ChapterGeneration, GenerationJob
@@ -45,6 +46,10 @@ _SYSTEME = (
     "aucun chiffre que la note ne nomme pas, n'invente aucune donnée.\n"
     "- Un reproche qui vise un autre chapitre, ou qui demande une donnée que "
     "le chapitre n'a pas, se laisse de côté.\n"
+    "- `vise_ce_chapitre` vaut `false` quand AUCUN reproche ne porte sur ce "
+    "chapitre : la note nomme d'autres chapitres, ou interdit de toucher "
+    "celui-ci. Une note qui ne nomme aucun chapitre vise tous ceux du bloc : "
+    "`true`.\n"
     "- Si lever les reproches demande de refaire le chapitre (plan, section "
     "entière, raisonnement), rends une liste VIDE : le chapitre sera réécrit."
 )
@@ -52,6 +57,7 @@ _SYSTEME = (
 _SCHEMA: dict[str, object] = {
     "type": "object",
     "properties": {
+        "vise_ce_chapitre": {"type": "boolean"},
         "remplacements": {
             "type": "array",
             "maxItems": MAX_REMPLACEMENTS,
@@ -65,8 +71,25 @@ _SCHEMA: dict[str, object] = {
             },
         }
     },
-    "required": ["remplacements"],
+    "required": ["vise_ce_chapitre", "remplacements"],
 }
+
+
+@dataclass(frozen=True)
+class Retouche:
+    """Ce que le correcteur a fait d'un chapitre.
+
+    `hors_sujet` : aucun reproche ne portait sur ce chapitre. Étude
+    `f104f4d0` (13/12/2026) : le relecteur écrit « Ch.13 §13.2 : remplacer…
+    Ne modifier aucun autre passage du bloc G », et le gate attache la note
+    aux trois chapitres du bloc. La retouche des chapitres 12 et 14 ne
+    trouvait rien à remplacer — à raison —, et ce « rien » déclenchait leur
+    RÉÉCRITURE : sept chapitres refaits sur une note qui ne les visait pas,
+    enveloppe épuisée avant d'atteindre ceux qu'elle visait.
+    """
+
+    appliques: int = 0
+    hors_sujet: bool = False
 
 
 def _feuilles(noeud: Any, cle: str = "") -> list[str]:
@@ -130,11 +153,23 @@ def retoucher_chapitre(
     *,
     client: Any,
 ) -> int:
-    """Retouche le chapitre ; rend le nombre de remplacements APPLIQUÉS.
+    """Retouche le chapitre ; rend le nombre de remplacements APPLIQUÉS."""
+    return juger_et_retoucher(job, chapter, motifs, client=client).appliques
 
-    Zéro veut dire « rien n'a changé » — chapitre sans structure, liste vide,
-    passages introuvables, structure invalide après retouche. L'appelant décide
-    alors d'une réécriture : la retouche ne prétend jamais avoir corrigé.
+
+def juger_et_retoucher(
+    job: GenerationJob,
+    chapter: ChapterGeneration,
+    motifs: list[str],
+    *,
+    client: Any,
+) -> Retouche:
+    """Retouche le chapitre, et dit si les reproches le visaient.
+
+    Zéro appliqué veut dire « rien n'a changé » — chapitre sans structure,
+    liste vide, passages introuvables, structure invalide après retouche.
+    L'appelant décide alors d'une réécriture, SAUF `hors_sujet` : on ne refait
+    pas un chapitre auquel rien n'est reproché.
     """
     from .chapitres.runner import payload_vers_markdown  # noqa: PLC0415
     from .chapitres.schema import ChapitrePayload  # noqa: PLC0415
@@ -142,10 +177,10 @@ def retoucher_chapitre(
 
     payload = chapter.payload
     if not isinstance(payload, dict) or not payload or not motifs:
-        return 0
+        return Retouche()
     lignes = _feuilles(payload)
     if not lignes:
-        return 0
+        return Retouche()
     prompt = (
         f"## CHAPITRE {chapter.chapter_number} — {chapter.chapter_title}\n"
         + "\n".join(lignes)
@@ -166,12 +201,15 @@ def retoucher_chapitre(
         output_tokens=resultat.output_tokens,
         model=resultat.model,
     )
+    # `is False`, et rien d'autre : un champ absent ou mal formé ne dispense
+    # pas un chapitre de sa correction (règle 1).
+    hors_sujet = resultat.payload.get("vise_ce_chapitre") is False
     bruts = resultat.payload.get("remplacements")
     if not isinstance(bruts, list):
-        return 0
+        return Retouche(hors_sujet=hors_sujet)
     retouche, appliques = appliquer(payload, [r for r in bruts if isinstance(r, dict)])
     if not appliques:
-        return 0
+        return Retouche(hors_sujet=hors_sujet)
     try:
         modele = ChapitrePayload.model_validate(retouche)
     except Exception:  # noqa: BLE001 — une retouche qui casse la structure est abandonnée
@@ -179,9 +217,9 @@ def retoucher_chapitre(
             "Retouche abandonnée : structure invalide (job %s, chapitre %s)",
             job.id, chapter.chapter_number,
         )
-        return 0
+        return Retouche()
     chapter.payload = modele.model_dump(mode="json")
     chapter.content = payload_vers_markdown(modele)
     chapter.operational_summary = modele.resume
     chapter.save(update_fields=["payload", "content", "operational_summary", "updated_at"])
-    return appliques
+    return Retouche(appliques=appliques)

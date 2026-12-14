@@ -1145,8 +1145,13 @@ def rejouer_les_checks_ouverts(
             continue
 
         note_d_avant = str(details.get("note_corrective", ""))
+        # Un bloc JAMAIS jugé n'a pas de note d'avant : la sienne dit pourquoi
+        # personne ne l'a lu, et la donner au relecteur lui ferait chercher
+        # un défaut que nul n'a constaté.
+        jamais_juge = details.get("jamais_juge") is True
         resultat = check_bloc(
-            job, bloc, chapitres, client=client, note_precedente=note_d_avant
+            job, bloc, chapitres, client=client,
+            note_precedente="" if jamais_juge else note_d_avant,
         )
         # Chaque note remplacée est GARDÉE, avec ce qui l'a remplacée. Sans
         # elle, un « défaut de la note précédente encore présent » ne se
@@ -1179,6 +1184,7 @@ def rejouer_les_checks_ouverts(
             **details,
             "note_corrective": resultat.note_corrective,
             "historique_notes": historique,
+            "jamais_juge": False,
         }
         incident.save(update_fields=["details"])
 

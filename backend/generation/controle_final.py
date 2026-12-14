@@ -223,18 +223,18 @@ def _defauts_par_chapitre(job: GenerationJob) -> dict[int, int] | None:
 _CHAMPS_D_UNE_VERSION = ("payload", "content", "operational_summary")
 
 
-def _retoucher(job: GenerationJob, chapitre: Any, motifs: list[str], *, client: Any) -> int:
+def _retoucher(job: GenerationJob, chapitre: Any, motifs: list[str], *, client: Any) -> Any:
     """La retouche, qui ne lève jamais : une panne vaut « rien retouché »."""
-    from .retouche import retoucher_chapitre  # noqa: PLC0415
+    from .retouche import Retouche, juger_et_retoucher  # noqa: PLC0415
 
     try:
-        return retoucher_chapitre(job, chapitre, motifs, client=client)
+        return juger_et_retoucher(job, chapitre, motifs, client=client)
     except Exception:  # noqa: BLE001 — la réécriture prend le relais
         _log.exception(
             "Relecture finale : retouche impossible (job %s, chapitre %s)",
             job.id, chapitre.chapter_number,
         )
-        return 0
+        return Retouche()
 
 
 def _retoucher_la_fiche(job: GenerationJob, rapport: RapportRelecture, *, client: Any) -> None:
@@ -260,7 +260,7 @@ def _retoucher_la_fiche(job: GenerationJob, rapport: RapportRelecture, *, client
         return
     note = str((incident.details or {}).get("note_corrective", ""))
     battement(job)
-    if note and _retoucher(job, fiche, [note], client=client):
+    if note and _retoucher(job, fiche, [note], client=client).appliques:
         rapport.chapitres_retouches.append(0)
         _rejuger_les_blocs(job, [0], client=client)
 
@@ -441,7 +441,7 @@ def _relire_et_corriger(
     client: Any,
     max_passes: int,
 ) -> RapportRelecture:
-    from documents.livrable_word import assembler_livrable_word, chaine_word_active  # noqa: PLC0415
+    from documents.livrable_word import chaine_word_active  # noqa: PLC0415
 
     # Le client du modèle se résout ICI, une fois, pour tout ce qui suit.
     #
@@ -489,6 +489,7 @@ def _relire_et_corriger(
     # celui du chapitre absent, était le seul qu'elle ne traitait pas
     # (règle 9 : le contrôle et sa réparation ne regardaient pas la même chose).
     _refaire_les_chapitres_manquants(job, rapport, client=client)
+    _juger_les_blocs_jamais_juges(job, client=client)
     _retoucher_la_fiche(job, rapport, client=client)
 
     #: La consigne donnée à chaque chapitre réécrit, pour ne pas la redonner.
@@ -506,34 +507,14 @@ def _relire_et_corriger(
             # passe coûtait des minutes et de la mémoire dans le worker
             # partagé — et le 12/09/2026 la tâche est morte là, sans rien
             # livrer ni rien laisser. La livraison convertit, elle.
-            livrable = assembler_livrable_word(
-                job, ouvrir_incident=False, convertir=False
-            )
+            anomalies, echecs_du_gate, gate_illisible = _mesurer(job, rapport)
         except Exception as erreur:  # noqa: BLE001 — un assemblage raté n'est pas une panne de relecture
             _log.exception("Relecture finale : assemblage impossible (job %s)", job.id)
             rapport.motif_d_arret = f"assemblage impossible ({type(erreur).__name__})"
             return rapport
-
-        anomalies = list(livrable.controle.anomalies) if livrable.controle else []
-        # Le gate de livraison est relu ICI, à chaque passe, et non plus par
-        # une boucle à part. Voir `_motifs_du_gate`.
-        lus = _echecs_du_gate(job)
-        gate_illisible = lus is None
-        echecs_du_gate: tuple[Any, ...] = lus or ()
         if passe == 1:
-            rapport.anomalies_au_depart = len(anomalies) + len(echecs_du_gate)
+            rapport.anomalies_au_depart = rapport.anomalies_restantes
         rapport.passes = passe
-        rapport.anomalies_restantes = len(anomalies) + len(echecs_du_gate)
-        rapport.restantes = [
-            f"ch. {a.chapitre or '—'} · {a.controle} : {a.detail}" for a in anomalies
-        ] + [
-            f"ch. {e.chapter_number or '—'} · {e.check} : {e.detail}"
-            for e in echecs_du_gate
-        ]
-        if gate_illisible:
-            rapport.restantes.append(
-                "gate illisible : ses motifs n'ont pas pu être lus à cette passe"
-            )
 
         par_chapitre = _motifs_par_chapitre(_reparables(anomalies))
         for numero, motifs in _motifs_du_gate(echecs_du_gate).items():
@@ -585,7 +566,11 @@ def _relire_et_corriger(
         budget_epuise = False
         cles = dict(job.chapters.values_list("chapter_number", "prompt_key"))
         defauts = _defauts_par_chapitre(job)
-        for numero in les_sources_en_dernier(ordre[:MAX_CHAPITRES_PAR_PASSE], cles):
+        # Le plafond compte les chapitres CORRIGÉS, pas ceux qu'on examine :
+        # un chapitre que la note ne vise pas ne prend la place de personne.
+        for numero in les_sources_en_dernier(ordre, cles):
+            if len(reecrits_cette_passe) >= MAX_CHAPITRES_PAR_PASSE:
+                break
             solde = budget_restant(job)
             if solde < MARGE_DE_RETOUCHE + RESERVE_DU_REJEU:
                 # On sort de la boucle, pas de la relecture : ce qui vient
@@ -601,9 +586,15 @@ def _relire_et_corriger(
             # fautive coûte vingt fois moins qu'une réécriture et ne touche pas
             # aux paragraphes justes. Un chapitre déjà retouché dont les motifs
             # reviennent est réécrit — la retouche n'a pas suffi.
-            retouche = numero not in rapport.chapitres_retouches and bool(
-                _retoucher(job, chapitre, par_chapitre[numero], client=client)
-            )
+            retouche = False
+            if numero not in rapport.chapitres_retouches:
+                essai = _retoucher(job, chapitre, par_chapitre[numero], client=client)
+                if essai.hors_sujet and not essai.appliques:
+                    # Rien ne lui est reproché : ni réécriture, ni nouvel
+                    # examen tant que la note ne change pas.
+                    consignes_donnees[numero] = par_chapitre[numero]
+                    continue
+                retouche = bool(essai.appliques)
             if not retouche and solde < MARGE_DE_BUDGET + RESERVE_DU_REJEU:
                 # Plus de quoi réécrire : on continue, un autre chapitre peut
                 # encore se retoucher.
@@ -648,14 +639,86 @@ def _relire_et_corriger(
                 cible.append(numero)
 
         _rejuger_les_blocs(job, reecrits_cette_passe, client=client)
-        if budget_epuise:
-            rapport.motif_d_arret = "budget du dossier épuisé"
-            return rapport
-        if not reecrits_cette_passe:
-            rapport.motif_d_arret = "aucun chapitre n'a pu être réécrit"
+        if budget_epuise or not reecrits_cette_passe:
+            rapport.motif_d_arret = (
+                "budget du dossier épuisé" if budget_epuise
+                else "aucun chapitre n'a pu être réécrit"
+            )
+            if reecrits_cette_passe:
+                _mesurer_a_la_sortie(job, rapport)
             return rapport
 
     return rapport
+
+
+def _mesurer(
+    job: GenerationJob, rapport: RapportRelecture,
+) -> tuple[list[Anomalie], tuple[Any, ...], bool]:
+    """Assemble, relit le gate, et écrit au rapport ce qui RESTE. Aucun appel d'IA.
+
+    Rend les anomalies du fichier, les échecs du gate, et si le gate était
+    illisible. Lève si l'assemblage échoue : l'appelant décide.
+    """
+    from documents.livrable_word import assembler_livrable_word  # noqa: PLC0415
+
+    livrable = assembler_livrable_word(job, ouvrir_incident=False, convertir=False)
+    anomalies = list(livrable.controle.anomalies) if livrable.controle else []
+    # Le gate de livraison est relu ICI, à chaque passe, et non plus par une
+    # boucle à part. Voir `_motifs_du_gate`.
+    lus = _echecs_du_gate(job)
+    echecs: tuple[Any, ...] = lus or ()
+    rapport.anomalies_restantes = len(anomalies) + len(echecs)
+    rapport.restantes = [
+        f"ch. {a.chapitre or '—'} · {a.controle} : {a.detail}" for a in anomalies
+    ] + [
+        f"ch. {e.chapter_number or '—'} · {e.check} : {e.detail}" for e in echecs
+    ]
+    if lus is None:
+        rapport.restantes.append(
+            "gate illisible : ses motifs n'ont pas pu être lus à cette passe"
+        )
+    return anomalies, echecs, lus is None
+
+
+def _mesurer_a_la_sortie(job: GenerationJob, rapport: RapportRelecture) -> None:
+    """Le compte qu'on laisse est celui du document qui PART. Ne lève jamais.
+
+    `f104f4d0` (13/12/2026) : la trace disait « 31 au départ, 31 restantes ».
+    Le second 31 datait du DÉBUT de la deuxième passe ; cinq chapitres avaient
+    été corrigés depuis, et personne n'avait recompté. Une mesure prise avant
+    la correction ne dit rien de la correction (règle 1).
+    """
+    try:
+        _mesurer(job, rapport)
+    except Exception:  # noqa: BLE001 — la trace le dit, la livraison suit
+        _log.exception("Relecture finale : mesure de sortie impossible (job %s)", job.id)
+        rapport.restantes.append(
+            "mesure de sortie impossible : ce compte date d'avant les dernières corrections"
+        )
+
+
+def _juger_les_blocs_jamais_juges(job: GenerationJob, *, client: Any) -> None:
+    """Fait juger les blocs dont le CHECK n'a jamais tourné, AVANT de corriger.
+
+    `f104f4d0` : le plafond coupe l'écriture du chapitre 22, le bloc J reçoit
+    un incident « CHECK non exécuté », la reprise écrit le chapitre — et la
+    relecture transmet au rédacteur, comme consigne de réécriture, une phrase
+    qui dit seulement qu'aucun relecteur n'a lu. Une absence de jugement n'est
+    pas un reproche (règle 2) : on juge d'abord.
+    """
+    from monitoring.models import IncidentStatus, OperationalIncident  # noqa: PLC0415
+
+    from .checks_blocs import INCIDENT_TYPE_CHECK_BLOC  # noqa: PLC0415
+
+    numeros: list[int] = []
+    for incident in OperationalIncident.objects.filter(
+        job=job, status=IncidentStatus.OPEN,
+        details__type=INCIDENT_TYPE_CHECK_BLOC, details__jamais_juge=True,
+    ):
+        numeros.extend(int(n) for n in (incident.details or {}).get("chapitres", []))
+    if numeros:
+        battement(job)
+        _rejuger_les_blocs(job, numeros, client=client)
 
 
 def _rejuger_les_blocs(job: GenerationJob, chapitres: list[int], *, client: Any) -> None:

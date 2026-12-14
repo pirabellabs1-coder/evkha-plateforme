@@ -822,6 +822,7 @@ vérifié sur un dossier réel.
   3. les notes de bloc H et I reviennent telles quelles (« défaut toujours présent ») : la réécriture ne traite pas ce que le relecteur demande ;
   4. dépassement de 0,11 € du plafond total.
 - **Verdict** : **discard**. Le document n'est pas meilleur et reste bloqué.
+- **Rectification du 14/12/2026** : le « 31 à l'arrivée » datait du DÉBUT de la deuxième passe ; les corrections de cette passe n'ont pas été recomptées. Ce qui est établi : la première passe n'a rien fait baisser (31 → 31), et le gate final porte 13 motifs de bloc. Cause lue dans la trace : sept des douze chapitres corrigés (12, 14, 15, 16, 18, 22 et un autre du bloc) ne sont pas ceux que les notes nomment — le gate attache la note d'un bloc à tous ses chapitres, et une retouche sans objet déclenchait une réécriture. Corrigé dans le commit qui suit (chapitre hors sujet épargné, compte repris à la sortie, bloc jamais jugé jugé d'abord) ; **non vérifié sur un dossier réel**.
 
 ## Règles de tenue du journal
 

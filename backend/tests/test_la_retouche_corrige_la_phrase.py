@@ -351,3 +351,243 @@ def test_la_fiche_n_est_pas_rejugee_quand_seul_un_chapitre_a_change(
     assert checks_blocs.rejouer_les_checks_ouverts(
         job, client=_SANS_APPEL, chapitres_reecrits=[12]
     ) == 0
+
+
+# ── 4. Une note ne fait pas réécrire le chapitre qu'elle ne vise pas ─────────
+#
+# Reprise `f104f4d0` (13/12/2026) : sept chapitres réécrits sur des notes qui en
+# nommaient d'autres, enveloppe épuisée, 31 anomalies avant et 31 après.
+
+
+class _Juge:
+    """Un correcteur qui répond chapitre par chapitre, comme le vrai."""
+
+    def __init__(self, reponses: dict[int, list[dict[str, Any]]], defaut: dict[str, Any]) -> None:
+        self.reponses = {n: list(r) for n, r in reponses.items()}
+        self.defaut = defaut
+        self.vus: list[int] = []
+
+    def complete_structured(self, **options: Any) -> _Resultat:
+        numero = int(options["prompt"].split("## CHAPITRE ")[1].split(" ")[0])
+        self.vus.append(numero)
+        file = self.reponses.get(numero) or []
+        resultat = _Resultat([])
+        resultat.payload = file.pop(0) if file else self.defaut
+        return resultat
+
+
+HORS_SUJET = {"vise_ce_chapitre": False, "remplacements": []}
+RETOUCHE = {"vise_ce_chapitre": True, "remplacements": BON}
+A_REECRIRE = {"vise_ce_chapitre": True, "remplacements": []}
+
+
+def test_un_chapitre_que_la_note_ne_vise_pas_n_est_pas_reecrit(
+    job: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Le bloc G : la note nomme le chapitre 13, le gate l'attache aussi au 12."""
+    _chapitre(job, 12)
+    _chapitre(job, 13)
+    reecrits = _monter(monkeypatch, [(_note(12), _note(13)), ()])
+
+    rapport = controle_final.relire_et_corriger(
+        job, client=_Juge({12: [HORS_SUJET], 13: [RETOUCHE]}, A_REECRIRE)
+    )
+
+    assert reecrits == []
+    assert rapport.chapitres_retouches == [13] and rapport.chapitres_reecrits == []
+    assert job.chapters.get(chapter_number=12).payload["blocs"][0]["texte"] == PHRASE
+
+
+@pytest.mark.parametrize("reponse", [
+    A_REECRIRE,
+    {"remplacements": []},  # champ absent : on ne dispense pas sur un silence
+    {"vise_ce_chapitre": "non", "remplacements": []},
+])
+def test_un_chapitre_vise_sans_retouche_possible_reste_reecrit(
+    job: Any, monkeypatch: pytest.MonkeyPatch, reponse: dict[str, Any],
+) -> None:
+    """Contre-épreuve : seul un `false` explicite épargne le chapitre."""
+    _chapitre(job, 12)
+    reecrits = _monter(monkeypatch, [(_note(12),), ()])
+
+    controle_final.relire_et_corriger(job, client=_Juge({}, reponse))
+
+    assert reecrits == [12]
+
+
+def test_une_retouche_appliquee_compte_meme_declaree_hors_sujet(
+    job: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Contre-épreuve : ce qui a été corrigé est rejugé, quoi que dise le drapeau."""
+    _chapitre(job, 12)
+    _monter(monkeypatch, [(_note(12),), ()])
+
+    rapport = controle_final.relire_et_corriger(
+        job, client=_Juge({}, {"vise_ce_chapitre": False, "remplacements": BON})
+    )
+
+    assert rapport.chapitres_retouches == [12]
+
+
+def test_les_chapitres_hors_sujet_ne_prennent_la_place_de_personne(
+    job: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Sur le code d'avant : huit réécritures à tort, et le dixième attendait."""
+    for numero in range(1, 11):
+        _chapitre(job, numero)
+    reecrits = _monter(monkeypatch, [tuple(_note(n) for n in range(1, 11)), ()])
+
+    rapport = controle_final.relire_et_corriger(
+        job, client=_Juge({10: [RETOUCHE]}, HORS_SUJET)
+    )
+
+    assert reecrits == [] and rapport.chapitres_retouches == [10]
+
+
+def _epuiser_apres_la_premiere_correction(monkeypatch: pytest.MonkeyPatch, juge: _Juge) -> None:
+    """Le solde tombe à zéro dès qu'un chapitre a été corrigé."""
+    monkeypatch.setattr(
+        cost, "budget_restant", lambda j: Decimal("0") if juge.vus else Decimal("5")
+    )
+
+
+def test_le_compte_laisse_est_celui_d_apres_la_derniere_correction(
+    job: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """La trace disait 31 restantes : le compte datait d'avant cinq corrections."""
+    _chapitre(job, 12)
+    _chapitre(job, 13)
+    _monter(monkeypatch, [(_note(12), _note(13)), (_note(13),)])
+    juge = _Juge({}, RETOUCHE)
+    _epuiser_apres_la_premiere_correction(monkeypatch, juge)
+
+    rapport = controle_final.relire_et_corriger(job, client=juge)
+
+    assert rapport.motif_d_arret == "budget du dossier épuisé"
+    assert rapport.chapitres_retouches == [12]
+    assert (rapport.anomalies_au_depart, rapport.anomalies_restantes) == (2, 1)
+
+
+def test_une_mesure_de_sortie_impossible_est_dite(
+    job: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Contre-épreuve (règle 1) : sans mesure, on ne laisse pas croire à une mesure."""
+    from documents import livrable_word
+
+    _chapitre(job, 12)
+    _chapitre(job, 13)
+    _monter(monkeypatch, [(_note(12), _note(13)), (_note(13),)])
+    juge = _Juge({}, RETOUCHE)
+    _epuiser_apres_la_premiere_correction(monkeypatch, juge)
+    assemblages = [_Livrable()]
+
+    def _assembler(j: Any, **options: Any) -> Any:
+        if assemblages:
+            return assemblages.pop(0)
+        raise RuntimeError("assemblage en panne")
+
+    monkeypatch.setattr(livrable_word, "assembler_livrable_word", _assembler)
+
+    rapport = controle_final.relire_et_corriger(job, client=juge)
+
+    assert rapport.anomalies_restantes == 2
+    assert any("mesure de sortie impossible" in ligne for ligne in rapport.restantes)
+
+
+# ── 5. Un bloc jamais jugé est jugé avant d'être corrigé ────────────────────
+
+
+def _incident_de_bloc(job: Any, **details: Any) -> Any:
+    from generation.checks_blocs import INCIDENT_TYPE_CHECK_BLOC
+    from monitoring.models import IncidentSeverity, OperationalIncident
+
+    return OperationalIncident.objects.create(
+        title="CHECK FINAL (bloc J)", severity=IncidentSeverity.MEDIUM, job=job,
+        order=job.order,
+        details={
+            "type": INCIDENT_TYPE_CHECK_BLOC, "bloc": "J", "check": "FINAL",
+            "chapitres": [21, 22],
+            "note_corrective": "Le CHECK de ce bloc n'a pas pu etre execute.",
+            **details,
+        },
+    )
+
+
+def _rejeux(monkeypatch: pytest.MonkeyPatch) -> list[list[int]]:
+    from generation import checks_blocs
+
+    rejeux: list[list[int]] = []
+
+    def _rejouer(j: Any, **options: Any) -> int:
+        rejeux.append(sorted(options["chapitres_reecrits"]))
+        return 0
+
+    monkeypatch.setattr(checks_blocs, "rejouer_les_checks_ouverts", _rejouer)
+    return rejeux
+
+
+def test_un_bloc_jamais_juge_est_juge_avant_toute_correction(
+    job: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Sur le code d'avant : « CHECK non exécuté » partait comme consigne de réécriture."""
+    _incident_de_bloc(job, jamais_juge=True)
+    _monter(monkeypatch, [()])
+    rejeux = _rejeux(monkeypatch)
+
+    controle_final.relire_et_corriger(job, client=_Juge({}, A_REECRIRE))
+
+    assert rejeux == [[21, 22]]
+
+
+def test_un_bloc_deja_juge_n_est_pas_rejuge_sans_correction(
+    job: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Contre-épreuve : on ne paie pas un relecteur pour le même verdict."""
+    _incident_de_bloc(job)
+    _monter(monkeypatch, [()])
+    rejeux = _rejeux(monkeypatch)
+
+    controle_final.relire_et_corriger(job, client=_Juge({}, A_REECRIRE))
+
+    assert rejeux == []
+
+
+def test_le_plafond_marque_le_bloc_comme_jamais_juge(job: Any) -> None:
+    from generation import runner as moteur
+    from generation.checks_blocs import INCIDENT_TYPE_CHECK_BLOC
+    from monitoring.models import OperationalIncident
+
+    moteur._signaler_le_controle_non_execute(job, job.chapters.get(chapter_number=22))
+
+    incident = OperationalIncident.objects.get(job=job, details__type=INCIDENT_TYPE_CHECK_BLOC)
+    assert incident.details["jamais_juge"] is True
+
+
+@pytest.mark.parametrize(("jamais_juge", "attendue"), [
+    (True, ""),
+    (False, "Le CHECK de ce bloc n'a pas pu etre execute."),
+])
+def test_le_relecteur_ne_recoit_pas_pour_note_d_avant_une_absence_de_jugement(
+    job: Any, monkeypatch: pytest.MonkeyPatch, jamais_juge: bool, attendue: str,
+) -> None:
+    from generation import checks_blocs
+
+    incident = _incident_de_bloc(job, **({"jamais_juge": True} if jamais_juge else {}))
+    recues: list[str] = []
+
+    class _Verdict:
+        est_ok = False
+        note_corrective = "Ch. 22 : aligner le total."
+
+    def _juger(j: Any, bloc: Any, chapitres: Any, **options: Any) -> _Verdict:
+        recues.append(options["note_precedente"])
+        return _Verdict()
+
+    monkeypatch.setattr(checks_blocs, "check_bloc", _juger)
+
+    checks_blocs.rejouer_les_checks_ouverts(job, client=_SANS_APPEL, chapitres_reecrits=[22])
+
+    incident.refresh_from_db()
+    assert recues == [attendue]
+    assert incident.details["jamais_juge"] is False
+    assert incident.details["note_corrective"] == "Ch. 22 : aligner le total."
