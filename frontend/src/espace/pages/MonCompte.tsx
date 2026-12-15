@@ -28,6 +28,7 @@ import { CLE_MOI, useMoi } from "../useMoi";
 import * as f from "../format";
 import { Bandeau, Carte, Champ, Squelette } from "../composants/Interface";
 import { MesFactures } from "../composants/MesFactures";
+import { ACCORD_ASSISTANCE, ACCORD_ASSISTANCE_PRECISIONS } from "../../accordAssistance";
 
 const VIDE = { actuel: "", nouveau: "", confirmation: "" };
 const ADRESSE_VIDE = { motDePasse: "", nouvelle: "" };
@@ -59,6 +60,68 @@ function autresSessions(fermees: number): string {
   if (autres === 0) return "Aucune autre session n'était ouverte.";
   if (autres === 1) return "Une autre session a été fermée.";
   return `${f.nombre(autres)} autres sessions ont été fermées.`;
+}
+
+/** L'accord pour que l'équipe EVKHA entre dans l'espace, donné ou retiré.
+ *
+ * La case reflète ce que le SERVEUR a enregistré, pas un état local : elle ne
+ * change qu'au retour de l'appel, pour ne jamais afficher un accord qui n'a
+ * pas été pris.
+ */
+function AccesDeLAssistance() {
+  const { data: moi } = useMoi();
+  const cache = useQueryClient();
+  const reglage = useMutation({
+    mutationFn: (accorde: boolean) => espaceApi.reglerAccesAssistance(accorde),
+    onSuccess: () => void cache.invalidateQueries({ queryKey: CLE_MOI }),
+  });
+  if (!moi) return null;
+  // Le temps d'un déploiement, une API d'avant ne rend pas encore ce champ.
+  const acces = moi.organisation.acces_assistance ?? {
+    accorde: false,
+    accorde_le: "",
+    accorde_par: "",
+  };
+  const peutDecider =
+    moi.utilisateur.droits.includes("gerer_membres") && !moi.assistance;
+
+  return (
+    <Carte
+      titre="Accès de l'équipe EVKHA à votre espace"
+      note="Pour qu'un problème soit réglé sans que vous ayez à tout nous décrire."
+    >
+      <label
+        className="champ"
+        style={{ display: "flex", alignItems: "flex-start", gap: "var(--e-3)" }}
+      >
+        <input
+          type="checkbox"
+          checked={acces.accorde}
+          disabled={!peutDecider || reglage.isPending}
+          onChange={(evenement) => reglage.mutate(evenement.target.checked)}
+          aria-describedby="acces-assistance-precisions"
+          style={{ marginTop: 4 }}
+        />
+        <span>{ACCORD_ASSISTANCE}</span>
+      </label>
+      <p className="carte-note" id="acces-assistance-precisions">
+        {ACCORD_ASSISTANCE_PRECISIONS}
+      </p>
+      <p className="carte-note" role="status">
+        {acces.accorde
+          ? `Accord donné le ${f.date(acces.accorde_le)}${acces.accorde_par ? ` par ${acces.accorde_par}` : ""}.`
+          : "Aucun accord : l'équipe EVKHA ne peut pas ouvrir votre espace."}
+        {!peutDecider && " Seul le propriétaire de l'espace peut le modifier."}
+      </p>
+      {reglage.isError && (
+        <p className="carte-note" role="alert" style={{ color: "var(--evkha-echec)" }}>
+          {reglage.error instanceof ErreurApi
+            ? reglage.error.message
+            : "Votre choix n'a pas pu être enregistré. Réessayez."}
+        </p>
+      )}
+    </Carte>
+  );
 }
 
 export function MonCompte() {
@@ -471,6 +534,8 @@ export function MonCompte() {
           </div>
         </form>
       </Carte>
+
+      <AccesDeLAssistance />
 
       <MesFactures />
     </>

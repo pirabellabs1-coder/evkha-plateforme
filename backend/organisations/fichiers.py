@@ -27,6 +27,7 @@ Ils sont stockés et relus comme des octets.
 """
 from __future__ import annotations
 
+import io
 import logging
 from dataclasses import dataclass
 
@@ -113,6 +114,83 @@ def valider_logo(contenu: bytes, nom: str = "") -> TypeFichier:
         raise FichierRefuseError(msg)
     _log.debug("Logo accepté : %s (%s octets, %s)", nom, len(contenu), format_trouve.nom)
     return format_trouve
+
+
+#: Plus grand côté de la photo gardée. Elle est posée dans un carré de 4,5 cm :
+#: 1 200 points suffisent à une impression nette, et un cliché de téléphone de
+#: 8 Mo n'alourdit pas chaque livrable de son poids.
+COTE_MAX_PHOTO = 1200
+#: Au-delà, la photo est refusée sans être décodée. Un capteur de téléphone
+#: actuel rend 12 à 50 millions de points.
+PIXELS_MAX_PHOTO = 60_000_000
+FORMATS_DE_PHOTO = ("JPEG", "PNG", "WEBP")
+
+
+def preparer_photo(contenu: bytes, nom: str = "") -> tuple[bytes, TypeFichier]:
+    """La photo du porteur, remise dans un format que le document sait poser.
+
+    Rend TOUJOURS un JPEG droit : un cliché de téléphone porte son orientation
+    dans ses métadonnées, que Word ne lit pas — la photo sortirait couchée. Le
+    réenregistrement retire aussi les métadonnées (lieu, appareil), qui n'ont
+    rien à faire dans un dossier remis à une banque.
+
+    Tout ce que Pillow sait ouvrir est admis (PNG, JPEG, WebP…) ; le format se
+    lit dans les octets, jamais dans l'extension.
+    """
+    from PIL import Image, ImageOps  # noqa: PLC0415
+
+    if not contenu:
+        msg = "Le fichier est vide."
+        raise FichierRefuseError(msg)
+    if len(contenu) > TAILLE_MAX_DOCUMENT:
+        msg = (
+            f"La photo dépasse {TAILLE_MAX_DOCUMENT // (1024 * 1024)} Mo "
+            f"({len(contenu) / (1024 * 1024):.1f} Mo)."
+        )
+        raise FichierRefuseError(msg)
+    try:
+        # Trois formats, nommés : sans la liste, Pillow essaie tous ses
+        # analyseurs (TIFF, PSD, EPS…) sur un fichier venu de l'extérieur.
+        with Image.open(io.BytesIO(contenu), formats=FORMATS_DE_PHOTO) as image:
+            if image.width * image.height > PIXELS_MAX_PHOTO:
+                # Jugé sur l'EN-TÊTE, avant de décoder : un PNG uni de
+                # 13 000 × 13 000 pèse moins d'un mégaoctet et en occupe deux
+                # mille une fois ouvert.
+                msg = (
+                    f"Cette photo est trop grande ({image.width} × {image.height} "
+                    "points). Envoyez-en une version réduite."
+                )
+                raise FichierRefuseError(msg)
+            # JPEG : le décodeur réduit lui-même, sans ouvrir l'image entière.
+            image.draft("RGB", (COTE_MAX_PHOTO, COTE_MAX_PHOTO))
+            image.load()
+            droite = ImageOps.exif_transpose(image) or image
+            if droite.mode in ("RGBA", "LA", "P"):
+                # Un fond transparent devient NOIR en JPEG : on le pose sur blanc.
+                calque = droite.convert("RGBA")
+                fond = Image.new("RGB", calque.size, (255, 255, 255))
+                fond.paste(calque, mask=calque.split()[-1])
+                droite = fond
+            else:
+                droite = droite.convert("RGB")
+            droite.thumbnail((COTE_MAX_PHOTO, COTE_MAX_PHOTO))
+            tampon = io.BytesIO()
+            droite.save(tampon, format="JPEG", quality=88, optimize=True)
+    except FichierRefuseError:
+        raise
+    except (Exception, MemoryError) as cause:  # noqa: BLE001
+        # Tout échec du décodeur est un refus, pas une erreur 500 : ses façons
+        # d'échouer sur un fichier abîmé ne s'énumèrent pas (un `SyntaxError`
+        # sur un PNG tronqué, relevé à la relecture du 15/12/2026).
+        msg = (
+            "Cette image n'a pas pu être lue. Utilisez une photo au format JPEG "
+            "ou PNG — les photos d'iPhone au format HEIC sont à convertir en "
+            "JPEG avant l'envoi."
+        )
+        raise FichierRefuseError(msg) from cause
+    _log.debug("Photo du porteur acceptée : %s (%s octets)", nom, len(contenu))
+    jpeg = next(f for f in IMAGES if f.nom == "JPEG")
+    return tampon.getvalue(), jpeg
 
 
 def valider_document(contenu: bytes, nom: str = "") -> TypeFichier:

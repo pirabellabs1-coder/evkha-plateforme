@@ -64,6 +64,13 @@ def portrait_du_porteur(job: Any, logo_reference: str = "") -> Portrait:
     except Exception:  # noqa: BLE001 — un brief illisible ne tue pas le rendu
         demandee = False
 
+    # La photo DÉSIGNÉE d'abord : déposée dans le champ dédié de la commande,
+    # elle n'a pas à être devinée. Lue sur la commande et non sur les documents
+    # lus au démarrage — ceux-ci sont figés avant le socle.
+    designee = _photo_designee(job)
+    if designee is not None:
+        return designee
+
     candidates = []
     for document in job.documents_client.select_related("piece"):
         piece = document.piece
@@ -97,6 +104,37 @@ def portrait_du_porteur(job: Any, logo_reference: str = "") -> Portrait:
         _log.warning("Job %s : photo du porteur illisible (%s).", job.id, nom)
         return Portrait(None, nom=nom, demandee=demandee, motif="image illisible")
     return Portrait(octets, nom=nom, demandee=demandee)
+
+
+def _photo_designee(job: Any) -> Portrait | None:
+    """La photo du champ dédié de cette commande, ou `None` s'il n'y en a pas.
+
+    Désignée et illisible : c'est un manque à signaler (`demandee=True`), pas
+    une invitation à prendre une autre image du dossier à sa place.
+    """
+    from organisations.models import CategorieFichier, PieceJointe  # noqa: PLC0415
+
+    piece = (
+        PieceJointe.objects
+        .filter(commande_id=job.order_id, categorie=CategorieFichier.PHOTO)
+        .order_by("-created_at")
+        .first()
+    )
+    if piece is None:
+        return None
+    from .rendu_word.logo import charger_logo  # noqa: PLC0415
+
+    try:
+        octets = charger_logo(piece.fichier.url)
+    except Exception:  # noqa: BLE001 — fichier purgé
+        octets = None
+    if octets is None:
+        _log.warning("Job %s : photo du porteur désignée mais illisible.", job.id)
+        return Portrait(
+            None, nom=piece.nom_original, demandee=True,
+            motif="photo déposée dans le champ dédié, mais illisible",
+        )
+    return Portrait(octets, nom=piece.nom_original, demandee=True)
 
 
 def numero_du_chapitre_porteur() -> int | None:

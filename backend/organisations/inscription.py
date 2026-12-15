@@ -190,6 +190,7 @@ def ouvrir_compte(
     activer_abonnement: bool,
     a_l_unite: bool = False,
     message: str = "",
+    accord_assistance: bool = False,
 ) -> Ouverture:
     """Crée l'organisation, son propriétaire et ses identifiants.
 
@@ -220,6 +221,13 @@ def ouvrir_compte(
         organisation.type_de_compte = TypeDeCompte.A_L_UNITE
         organisation.save(update_fields=["type_de_compte", "updated_at"])
     authentification.creer_compte(contact, mot_de_passe=mot_de_passe)
+    if accord_assistance:
+        # La case cochée sur le formulaire d'inscription. Jamais posée d'office :
+        # un compte ouvert par l'administration naît SANS accord, puisque la
+        # personne n'a rien coché.
+        from . import accord_assistance as accord  # noqa: PLC0415 — cycle à l'import
+
+        accord.accorder(organisation, par=email)
 
     abonnement = None
     demande = None

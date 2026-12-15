@@ -39,6 +39,7 @@ from generation.rendu_word.palette import est_une_couleur
 from generation.rendu_word.palette import normaliser as normaliser_couleur
 
 from . import (
+    accord_assistance,
     commandes,
     courriels,
     credits,
@@ -342,6 +343,22 @@ def espace(
                 return _refus(
                     "Aucune organisation active pour ce compte.", "sans_organisation", 403
                 )
+            if session.assistance and not accord_assistance.est_accorde(
+                membre.organisation
+            ):
+                # L'accord se juge à l'USAGE, pas seulement à l'ouverture : une
+                # session ouverte avant le retrait, avant la mise en ligne de
+                # l'accord, ou sur un compte passé depuis dans une autre
+                # organisation, n'a plus de titre à être ici. Elle est fermée,
+                # pas seulement refusée.
+                session.revoque_le = timezone.now()
+                session.save(update_fields=["revoque_le"])
+                return _refus(
+                    "Ce client n'a pas autorisé l'accès à son espace : la "
+                    "session d'assistance est fermée.",
+                    "accord_manquant",
+                    403,
+                )
 
             exige = action
             if request.method not in METHODES_SURES and ecriture:
@@ -606,6 +623,11 @@ def moi(
             # décorateur `espace(reserve_aux_abonnes=True)` qui REFUSE. Ce
             # champ ne fait qu'éviter d'afficher une porte qui se ferme.
             "type_de_compte": organisation.type_de_compte,
+            # L'accord d'accès pour l'assistance : donné, quand — et par qui,
+            # pour ceux qui gèrent les accès seulement.
+            "acces_assistance": accord_assistance.en_dict(
+                organisation, avec_auteur=services.peut(membre, "gerer_membres"),
+            ),
         },
         "credits": {
             "solde": disponible,
@@ -1748,6 +1770,16 @@ def signalements(
         message=message,
         livrable=livrable,
     )
+    # La case « j'autorise EVKHA à entrer dans mon espace pour régler ce
+    # problème ». Elle engage l'organisation : seul qui gère les accès peut la
+    # cocher, et jamais une session d'assistance — un agent s'accorderait à
+    # lui-même le droit d'entrer.
+    if (
+        charge.get("autoriser_acces") is True
+        and services.peut(membre, "gerer_membres")
+        and not getattr(request, "assistance", False)
+    ):
+        accord_assistance.accorder(organisation, par=membre.customer.email)
     # Compté APRÈS l'enregistrement : un dépôt refusé pour message vide ne doit
     # pas consommer le quota de quelqu'un qui a juste cliqué trop vite.
     limitation.enregistrer(DEPOTS_PAR_ORGANISATION, str(organisation.pk))
@@ -2658,6 +2690,21 @@ def commander(
         projet = projets.projet_de(organisation, str(charge["projet"]))
         if projet is None:
             return _refus("Projet introuvable.", "introuvable", 404)
+    # La photo du porteur est vérifiée AVANT de créer la commande : une
+    # référence qui ne désigne rien donnerait un dossier lancé sans la photo
+    # que la cliente croit avoir jointe — et elle ne le verrait qu'à la
+    # livraison.
+    # Elle ne suit qu'un business plan — le seul document qui présente son
+    # porteur. Jointe à une autre commande, elle resterait rattachée à un
+    # dossier qui ne la pose jamais.
+    photo = None
+    if charge.get("photo") and str(charge.get("type", "")) == "business_plan":
+        photo = _photo_de(organisation, str(charge["photo"]))
+        if photo is None:
+            return _refus(
+                "La photo jointe est introuvable. Déposez-la à nouveau.",
+                "photo_introuvable", 400,
+            )
     try:
         job = commandes.creer_commande(
             organisation,
@@ -2668,6 +2715,11 @@ def commander(
         )
     except commandes.CommandeRefuseeError as refus:
         return _refus(str(refus), "commande_refusee", 400)
+    if photo is not None and photo.commande_id is None:
+        # Rattachée à CETTE commande : une abonnée porte plusieurs projets, et
+        # la photo d'un porteur ne doit pas paraître dans le dossier d'un autre.
+        photo.commande_id = job.order_id
+        photo.save(update_fields=["commande", "updated_at"])
 
     # Hors de la transaction de création : une tâche consommée avant la
     # validation ne trouverait pas le job en base.
@@ -2699,7 +2751,46 @@ def commander(
     )
 
 
+@csrf_exempt
+@require_http_methods(["POST"])
+@espace("gerer_membres", ecriture="gerer_membres", interdit_en_assistance=True)
+def acces_assistance(
+    request: HttpRequest, membre: MembreOrganisation, organisation: Organisation
+) -> HttpResponse:
+    """Donne ou retire l'accord d'accès de l'équipe EVKHA à cet espace.
+
+    Même droit que la gestion des membres : c'est décider de qui entre.
+    **Interdit en assistance** : sans cela, un agent entré avec l'accord
+    pourrait empêcher son retrait, ou le redonner après coup.
+    """
+    charge = _corps(request)
+    if not isinstance(charge.get("accorde"), bool):
+        return _refus(
+            "Indiquez si vous donnez ou retirez votre accord.", "accord_illisible", 400
+        )
+    if charge["accorde"]:
+        accord_assistance.accorder(organisation, par=membre.customer.email)
+    else:
+        accord_assistance.retirer(organisation, par=membre.customer.email)
+    return JsonResponse(accord_assistance.en_dict(organisation, avec_auteur=True))
+
+
 # ── Pièces jointes ───────────────────────────────────────────────────────────
+
+
+def _photo_de(organisation: Organisation, identifiant: str) -> PieceJointe | None:
+    """La photo déposée par CETTE organisation et encore libre, ou `None`.
+
+    Une photo déjà rattachée à une commande n'est pas reprise pour une autre :
+    la déplacer la retirerait du premier dossier, qui la perdrait à son
+    prochain rendu.
+    """
+    try:
+        return organisation.pieces_jointes.filter(
+            pk=identifiant, categorie=CategorieFichier.PHOTO, commande__isnull=True,
+        ).first()
+    except (ValueError, ValidationError):
+        return None
 
 
 def _piece_en_dict(piece: PieceJointe) -> dict[str, Any]:
@@ -2743,7 +2834,9 @@ def pieces_jointes(
         return _refus("Aucun fichier reçu.", "fichier_manquant", 400)
 
     categorie = request.POST.get("categorie", CategorieFichier.DOCUMENT)
-    if categorie not in (CategorieFichier.LOGO, CategorieFichier.DOCUMENT):
+    if categorie not in (
+        CategorieFichier.LOGO, CategorieFichier.DOCUMENT, CategorieFichier.PHOTO,
+    ):
         return _refus(f"Catégorie inconnue : {categorie!r}.", "categorie", 400)
 
     contenu = envoye.read()
@@ -2752,11 +2845,16 @@ def pieces_jointes(
     # `None` plutôt que sur le contenu.
     nom_envoye = envoye.name or "fichier"
     try:
-        format_trouve = (
-            fichiers.valider_logo(contenu, nom_envoye)
-            if categorie == CategorieFichier.LOGO
-            else fichiers.valider_document(contenu, nom_envoye)
-        )
+        if categorie == CategorieFichier.PHOTO:
+            # La photo est REMISE EN FORME, pas seulement contrôlée : droite,
+            # en JPEG, sans métadonnées. Ce sont ces octets-là qu'on garde.
+            contenu, format_trouve = fichiers.preparer_photo(contenu, nom_envoye)
+        else:
+            format_trouve = (
+                fichiers.valider_logo(contenu, nom_envoye)
+                if categorie == CategorieFichier.LOGO
+                else fichiers.valider_document(contenu, nom_envoye)
+            )
     except fichiers.FichierRefuseError as refus:
         return _refus(str(refus), "fichier_refuse", 400)
 

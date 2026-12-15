@@ -94,6 +94,9 @@ urlpatterns = [
     # voir la vue : celui qui voit le probleme n'est pas toujours celui qui
     # gere l'abonnement.
     path("signalements/", vues.signalements, name="signalements"),
+    # L'accord pour que l'équipe EVKHA entre dans l'espace : donné ou retiré
+    # par qui gère les accès de l'organisation.
+    path("acces-assistance/", vues.acces_assistance, name="acces-assistance"),
     # Les annonces d'EVKHA : ce qui s'affiche a la connexion.
     path("annonces/", vues.annonces, name="annonces"),
     path(

@@ -40,7 +40,7 @@
 import React from "react";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -296,13 +296,15 @@ describe("les champs gardent leur saisie automatique, et un refus est relié à 
   });
 
   it("inscription : cinq champs, leur saisie automatique ; le champ refusé, et lui seul, est relié au refus", async () => {
+    const envois: Record<string, unknown>[] = [];
     server.use(
-      http.post(`${API}/public/inscription/`, () =>
-        HttpResponse.json(
+      http.post(`${API}/public/inscription/`, async ({ request }) => {
+        envois.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(
           { erreur: "Un compte existe déjà pour cette adresse.", code: "deja_membre" },
           { status: 409 },
-        ),
-      ),
+        );
+      }),
     );
     rendre(<Inscription />, "/inscription");
 
@@ -318,6 +320,9 @@ describe("les champs gardent leur saisie automatique, et un refus est relié à 
     expect(champs.nom).toHaveAttribute("autocomplete", "family-name");
     expect(champs.email).toHaveAttribute("autocomplete", "email");
     expect(champs.motDePasse).toHaveAttribute("autocomplete", "new-password");
+    const accord = screen.getByRole("checkbox", {
+      name: /J'autorise l'équipe EVKHA à accéder à mon espace/,
+    });
     // L'ordre des champs dans le document n'a pas bougé.
     expect(Array.from(document.querySelectorAll("form input"))).toEqual([
       champs.raison,
@@ -325,7 +330,12 @@ describe("les champs gardent leur saisie automatique, et un refus est relié à 
       champs.nom,
       champs.email,
       champs.motDePasse,
+      accord,
     ]);
+    // L'accord d'accès pour l'assistance : proposé, jamais coché d'avance, et
+    // pas exigé pour ouvrir un compte.
+    expect(accord).not.toBeChecked();
+    expect(accord).not.toBeRequired();
 
     fireEvent.change(champs.raison, { target: { value: "Cabinet Eva" } });
     fireEvent.change(champs.email, { target: { value: "eva@exemple.fr" } });
@@ -334,6 +344,12 @@ describe("les champs gardent leur saisie automatique, et un refus est relié à 
 
     const alerte = await screen.findByRole("alert");
     expect(alerte).toHaveTextContent("Un compte existe déjà pour cette adresse.");
+    // Sans la case, aucun accord ne part ; avec elle, `true` et rien d'autre.
+    expect(envois[0]?.accord_assistance).toBe(false);
+    fireEvent.click(accord);
+    fireEvent.click(screen.getByRole("button", { name: "Créer mon compte" }));
+    await waitFor(() => expect(envois).toHaveLength(2));
+    expect(envois[1]?.accord_assistance).toBe(true);
     expect(within(alerte).getByRole("link", { name: "Se connecter" })).toHaveAttribute(
       "href",
       "/espace/connexion",

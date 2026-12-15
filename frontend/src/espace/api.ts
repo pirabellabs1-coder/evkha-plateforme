@@ -192,6 +192,12 @@ export interface Signalements {
   sujets: { code: string; libelle: string }[];
 }
 
+export interface AccesAssistance {
+  accorde: boolean;
+  accorde_le: string;
+  accorde_par: string;
+}
+
 export interface Moi {
   /** La porte est-elle ouverte ? Décision du SERVEUR, jamais recalculée ici.
    *
@@ -231,6 +237,9 @@ export interface Moi {
      *  d'abonnement pour un compte a l'unite (`espace(reserve_aux_abonnes)`).
      *  Un menu n'est pas un controle. */
     type_de_compte: "abonne" | "a_l_unite";
+    /** L'accord pour que l'équipe EVKHA entre dans cet espace : sans lui, la
+     *  console ne peut pas l'ouvrir. */
+    acces_assistance?: AccesAssistance;
   };
   credits: { solde: number; seuil_alerte: number; alerte: boolean };
   abonnement: {
@@ -627,7 +636,7 @@ export interface FormulaireQuestionnaire {
 
 export interface PieceJointe {
   id: string;
-  categorie: "logo" | "document";
+  categorie: "logo" | "document" | "photo";
   nom: string;
   taille_octets: number;
   type_mime: string;
@@ -736,10 +745,18 @@ export const espaceApi = {
     }),
   deconnexion: () => appel<void>("/deconnexion/", { method: "POST" }),
   signalements: () => appel<Signalements>("/signalements/"),
+  /** Donne ou retire l'accord d'accès de l'équipe EVKHA à l'espace. */
+  reglerAccesAssistance: (accorde: boolean) =>
+    appel<AccesAssistance>("/acces-assistance/", {
+      method: "POST",
+      body: JSON.stringify({ accorde }),
+    }),
   signaler: (corps: {
     sujet: string;
     message: string;
     livrable_id?: string;
+    /** La case « j'autorise EVKHA à entrer dans mon espace ». */
+    autoriser_acces?: boolean;
   }) =>
     appel<Signalement>("/signalements/", {
       method: "POST",
@@ -817,10 +834,17 @@ export const espaceApi = {
     }>("/catalogue/"),
   formulaire: (type: string) =>
     appel<FormulaireQuestionnaire>(`/formulaire/${type}/`),
-  commander: (type: string, saisie: Record<string, string>, projet?: string) =>
+  commander: (
+    type: string,
+    saisie: Record<string, string>,
+    projet?: string,
+    /** Identifiant de la photo du porteur, déposée dans le champ dédié. Elle
+     *  est rattachée à CETTE commande, pas à l'organisation. */
+    photo?: string,
+  ) =>
     appel<{ job_id: string; statut: string; cout_credits: number }>(
       "/commander/",
-      { method: "POST", body: JSON.stringify({ type, saisie, projet }) },
+      { method: "POST", body: JSON.stringify({ type, saisie, projet, photo }) },
     ),
   fichiers: (categorie?: string) =>
     appel<{ pieces: PieceJointe[] }>(

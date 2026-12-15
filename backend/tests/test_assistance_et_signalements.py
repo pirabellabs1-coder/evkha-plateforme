@@ -34,7 +34,7 @@ from catalog.models import Offer
 from customers.models import Customer
 from generation.models import GenerationJob
 from orders.models import Order
-from organisations import courriels, services, vues_espace
+from organisations import accord_assistance, courriels, services, vues_espace
 from organisations.authentification import (
     INACTIVITE_ASSISTANCE,
     creer_compte,
@@ -114,6 +114,9 @@ class Abonne:
         return {"Authorization": f"Bearer {self.jeton}"}
 
     def entetes_assistance(self) -> dict[str, str]:
+        # Une assistance ne s'ouvre, et ne se poursuit, qu'avec l'accord du
+        # client : la doublure suit le chemin réel.
+        accord_assistance.accorder(self.organisation, par=self.contact.email)
         jeton = ouvrir_une_assistance(self.compte, par="console de test")
         return {"Authorization": f"Bearer {jeton}"}
 
@@ -690,6 +693,9 @@ def test_le_titulaire_est_prevenu_de_l_assistance(
     monkeypatch.setattr(courriels, "prevenir_d_une_assistance", capter)
 
     abonne = Abonne(nom="Agence Prevenue", email="prevenue@exemple.fr")
+    # L'accord est une condition de l'ouverture depuis le 15/12/2026 ; ce
+    # test-ci juge ce qui se passe APRÈS.
+    accord_assistance.accorder(abonne.organisation, par=abonne.contact.email)
     reponse = client_admin.post(
         f"/api/dashboard/organisations/{abonne.organisation.id}/assistance/",
         content_type="application/json",
@@ -714,6 +720,9 @@ def test_une_messagerie_en_panne_n_empeche_pas_l_assistance(
     monkeypatch.setattr(courriels, "prevenir_d_une_assistance", tombe)
 
     abonne = Abonne(nom="Agence Muette", email="muette@exemple.fr")
+    # L'accord est une condition de l'ouverture depuis le 15/12/2026 ; ce
+    # test-ci juge ce qui se passe APRÈS.
+    accord_assistance.accorder(abonne.organisation, par=abonne.contact.email)
     reponse = client_admin.post(
         f"/api/dashboard/organisations/{abonne.organisation.id}/assistance/",
         content_type="application/json",

@@ -445,6 +445,24 @@
   }
 }
 
+/* Une case à cocher et sa phrase : la case reste en haut de la première ligne
+   quand le texte en prend trois. */
+.prt-case {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-weight: 500;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.prt-case input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 3px 0 0;
+}
+
 /* Un refus : un filet à gauche et le rouge du portail sur son voile (8:1) —
    jamais la couleur seule, le texte dit ce qui se passe. */
 .prt-erreur {

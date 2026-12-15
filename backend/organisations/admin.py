@@ -46,6 +46,10 @@ class OrganisationAdmin(admin.ModelAdmin):
     search_fields = ("raison_sociale", "contact__email")
     inlines = (MembreEnLigne,)
     actions = ("action_suspendre", "action_reactiver")
+    #: L'accord d'accès se LIT ici, il ne s'y écrit pas : c'est le client qui
+    #: le donne, depuis son espace. Un champ saisissable laisserait l'équipe
+    #: s'accorder l'entrée au nom d'une adresse qu'elle taperait elle-même.
+    readonly_fields = ("acces_assistance_accorde_le", "acces_assistance_accorde_par")
 
     @admin.display(description="Solde")
     def solde_credits(self, obj: Organisation) -> int:

@@ -81,6 +81,9 @@ export interface SignalementAdmin {
   id: string;
   organisation: string;
   organisation_id: string;
+  /** Le client a-t-il autorisé l'équipe à entrer dans son espace ? Sans cet
+   *  accord, le serveur refuse d'ouvrir une assistance. */
+  acces_assistance_accorde: boolean;
   auteur: string;
   sujet: string;
   sujet_libelle: string;

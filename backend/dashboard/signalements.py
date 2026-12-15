@@ -63,7 +63,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
-from organisations import courriels
+from organisations import accord_assistance, courriels
 from organisations.authentification import (
     limite_d_inactivite,
     ouvrir_une_assistance,
@@ -107,6 +107,9 @@ def _en_dict(signalement: Signalement) -> dict[str, Any]:
         "id": str(signalement.id),
         "organisation": signalement.organisation.raison_sociale,
         "organisation_id": str(signalement.organisation_id),
+        # Sans accord, le bouton « Ouvrir l'espace » ne mène qu'à un refus :
+        # la console le dit avant le clic.
+        "acces_assistance_accorde": accord_assistance.est_accorde(signalement.organisation),
         "auteur": signalement.auteur.email if signalement.auteur else "",
         "sujet": signalement.sujet,
         "sujet_libelle": SujetSignalement(signalement.sujet).label,
@@ -306,6 +309,17 @@ def ouvrir_assistance(request: HttpRequest, organisation_id: str) -> HttpRespons
     organisation = Organisation.objects.filter(id=organisation_id).first()
     if organisation is None:
         return _refus("Organisation introuvable.", "introuvable", 404)
+
+    if not accord_assistance.est_accorde(organisation):
+        # Vérifié AVANT tout le reste : sans accord, on ne cherche même pas
+        # par quel compte entrer.
+        return _refus(
+            "Ce client n'a pas autorisé l'équipe EVKHA à entrer dans son "
+            "espace. Il peut donner son accord depuis « Mon compte », ou en "
+            "cochant la case prévue quand il signale un problème.",
+            "accord_manquant",
+            403,
+        )
 
     compte = _compte_a_assister(organisation)
     if compte is None:

@@ -125,9 +125,13 @@ export function SignalementsAdmin() {
       jetonEspace.ecrire(retour.jeton);
       window.location.href = "/espace";
     },
-    onError: () =>
+    // Le motif du serveur d'abord : « accord manquant » et « aucun compte
+    // actif » n'appellent pas le même geste.
+    onError: (cause) =>
       setErreur(
-        "Impossible d'ouvrir l'espace de ce client. A-t-il un compte de connexion actif ?",
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "Impossible d'ouvrir l'espace de ce client. A-t-il un compte de connexion actif ?",
       ),
   });
 
@@ -305,10 +309,23 @@ export function SignalementsAdmin() {
                       type="button"
                       className="bouton bouton-contour bouton-sm"
                       onClick={() => ouvrirLEspace(signalement)}
-                      disabled={assistance.isPending}
+                      disabled={
+                        assistance.isPending || !signalement.acces_assistance_accorde
+                      }
+                      title={
+                        signalement.acces_assistance_accorde
+                          ? undefined
+                          : "Ce client n'a pas autorisé l'accès à son espace."
+                      }
                     >
                       Ouvrir l'espace de ce client
                     </button>
+                    {!signalement.acces_assistance_accorde && (
+                      <span className="carte-note">
+                        Accès non autorisé par le client : il peut donner son
+                        accord depuis « Mon compte ».
+                      </span>
+                    )}
                     {signalement.statut === "traite" && (
                       <button
                         type="button"

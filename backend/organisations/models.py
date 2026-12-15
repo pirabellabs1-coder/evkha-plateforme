@@ -155,6 +155,14 @@ class Organisation(UUIDModel):
     couleur_fond = models.CharField(max_length=7, blank=True)
     mention_confidentialite = models.CharField(max_length=200, blank=True)
 
+    # ── Accord d'accès pour l'assistance ─────────────────────────────────────
+    #: Quand l'organisation a autorisé l'équipe EVKHA à entrer dans son espace
+    #: pour régler un problème. Vide : aucun accord, et l'ouverture d'une
+    #: assistance est refusée (`organisations.accord_assistance`).
+    acces_assistance_accorde_le = models.DateTimeField(null=True, blank=True)
+    #: L'adresse de la personne qui a coché la case.
+    acces_assistance_accorde_par = models.CharField(max_length=254, blank=True)
+
     class Meta:
         ordering = ["raison_sociale"]
         verbose_name = "organisation"
@@ -596,6 +604,11 @@ class CategorieFichier(models.TextChoices):
     #: logo de « Ma marque » est unique et remplacé à chaque dépôt, et ce
     #: remplacement effacerait les logos des clients s'ils la partageaient.
     LOGO_CLIENT = "logo_client", "Logo d'un client"
+    #: La photo du porteur de projet, déposée dans le champ dédié d'une
+    #: commande de business plan. Catégorie à part : une image glissée parmi
+    #: les documents n'est qu'un fichier « non lu », et le rendu devait deviner
+    #: si c'était une photo (`generation.portrait`). Ici la cliente le DIT.
+    PHOTO = "photo", "Photo du porteur de projet"
 
 
 def _chemin_piece_jointe(instance: PieceJointe, nom: str) -> str:

@@ -68,6 +68,9 @@ export type Inscription = {
    *  `/etudes`. Le compte est alors ouvert « à l'unité » et le paiement
    *  s'enchaîne aussitôt. */
   livrable?: string;
+  /** La case « j'autorise l'équipe EVKHA à accéder à mon espace ». Seul
+   *  `true` vaut accord côté serveur. */
+  accord_assistance?: boolean;
 };
 
 export type CompteOuvert = {

@@ -22,6 +22,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ErreurApi, espaceApi } from "../api";
+import { CLE_MOI, useMoi } from "../useMoi";
+import { ACCORD_ASSISTANCE, ACCORD_ASSISTANCE_PRECISIONS } from "../../accordAssistance";
 import * as f from "../format";
 import {
   Bandeau,
@@ -39,6 +41,15 @@ export function Signalements() {
   const [livrableId, setLivrableId] = useState("");
   const [erreur, setErreur] = useState("");
   const [depose, setDepose] = useState(false);
+  const [autoriserAcces, setAutoriserAcces] = useState(false);
+  const { data: moi } = useMoi();
+  // La case n'est proposée qu'à qui peut engager l'organisation, et seulement
+  // tant que l'accord n'est pas déjà donné.
+  const proposerLAcces =
+    !!moi &&
+    !moi.assistance &&
+    !moi.organisation.acces_assistance?.accorde &&
+    moi.utilisateur.droits.includes("gerer_membres");
 
   const { data, isPending, isError, isRefetchError, error } = useQuery({
     queryKey: ["espace", "signalements"],
@@ -70,12 +81,15 @@ export function Signalements() {
         sujet: sujetChoisi,
         message: message.trim(),
         ...(livrableId ? { livrable_id: livrableId } : {}),
+        ...(proposerLAcces && autoriserAcces ? { autoriser_acces: true } : {}),
       }),
     onSuccess: () => {
       setErreur("");
       setDepose(true);
       setMessage("");
       setLivrableId("");
+      setAutoriserAcces(false);
+      void cache.invalidateQueries({ queryKey: CLE_MOI });
       void cache.invalidateQueries({ queryKey: ["espace", "signalements"] });
     },
     onError: (cause) =>
@@ -178,6 +192,24 @@ export function Signalements() {
               onChange={(evenement) => setMessage(evenement.target.value)}
             />
           </label>
+
+          {proposerLAcces && (
+            <div className="champ">
+              <label style={{ display: "flex", alignItems: "flex-start", gap: "var(--e-3)" }}>
+                <input
+                  type="checkbox"
+                  checked={autoriserAcces}
+                  onChange={(evenement) => setAutoriserAcces(evenement.target.checked)}
+                  aria-describedby="signalement-acces-precisions"
+                  style={{ marginTop: 4 }}
+                />
+                <span>{ACCORD_ASSISTANCE}</span>
+              </label>
+              <span className="champ-aide" id="signalement-acces-precisions">
+                {ACCORD_ASSISTANCE_PRECISIONS}
+              </span>
+            </div>
+          )}
 
           <div>
             <button type="submit" className="bouton" disabled={envoi.isPending}>

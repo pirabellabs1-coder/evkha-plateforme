@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { jeton } from "../espace/api";
 import { messageDuRefusDePaiement, payerUneEtude } from "./achat";
+import { ACCORD_ASSISTANCE, ACCORD_ASSISTANCE_PRECISIONS } from "../accordAssistance";
 import { BoutonGoogle } from "./BoutonGoogle";
 import { FlecheDEnvoi, Portail } from "./Portail";
 import {
@@ -72,6 +73,8 @@ export function Inscription() {
   const [nom, setNom] = useState("");
   const [email, setEmail] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
+  // Décochée au départ : un accord pré-coché n'en est pas un.
+  const [accordAssistance, setAccordAssistance] = useState(false);
 
   const [erreur, setErreur] = useState("");
   const [champFautif, setChampFautif] = useState("");
@@ -155,6 +158,7 @@ export function Inscription() {
         nom,
         formule: code,
         livrable: slugEtude,
+        accord_assistance: accordAssistance,
       });
 
       // Achat d'une étude : le compte existe, on enchaîne sur le paiement sans
@@ -257,6 +261,7 @@ export function Inscription() {
               raison_sociale: raisonSociale,
               formule: code,
               livrable: slugEtude,
+              accord_assistance: accordAssistance,
             })}
             onSession={(session) => {
               // Même enchaînement que le formulaire : un compte ouvert pour
@@ -353,6 +358,19 @@ export function Inscription() {
               />
               <small>Au moins douze signes, et pas seulement des chiffres.</small>
             </label>
+
+            {/* L'accord d'accès pour l'assistance. Facultatif : le compte
+                s'ouvre sans lui, et rien n'est coché d'avance. */}
+            <label className="prt-case">
+              <input
+                type="checkbox"
+                checked={accordAssistance}
+                onChange={(e) => setAccordAssistance(e.target.checked)}
+                aria-describedby="prt-accord-precisions"
+              />
+              <span>{ACCORD_ASSISTANCE}</span>
+            </label>
+            <small id="prt-accord-precisions">{ACCORD_ASSISTANCE_PRECISIONS}</small>
 
             {/* Le champ que le serveur désigne (`aria-invalid`) est relié à
                 ce message par `aria-describedby` : un lecteur d'écran le lit

@@ -43,7 +43,7 @@ from catalog.models import (
 )
 from customers.models import Customer
 from monitoring.models import OperationalIncident
-from organisations import services, vues_espace
+from organisations import accord_assistance, services, vues_espace
 from organisations.authentification import (
     creer_compte,
     ouvrir_session,
@@ -398,6 +398,11 @@ def test_une_session_d_assistance_ne_laisse_aucune_preuve_a_la_place_de_l_eleve(
     formation, premiere, _ = _deux_lecons()
     _acheter_pour(cliente, formation)
     seance = _seance(formation)
+    # Une assistance ne tient qu'avec l'accord du client (15/12/2026).
+    accord_assistance.accorder(
+        MembreOrganisation.objects.get(customer=cliente.contact).organisation,
+        par=cliente.contact.email,
+    )
     compte = CompteClient.objects.get(customer=cliente.contact)
     jeton = ouvrir_une_assistance(compte, par="console de test")
 
@@ -1710,6 +1715,11 @@ def test_l_espace_dit_si_la_seance_se_signe_maintenant() -> None:
     _seance(formation, intitule="Annulée", annulee_le=timezone.now())
     deja = _seance(formation, intitule="Déjà signée")
     assert _signer(cliente, deja).status_code == 201
+    # Une assistance ne tient qu'avec l'accord du client (15/12/2026).
+    accord_assistance.accorder(
+        MembreOrganisation.objects.get(customer=cliente.contact).organisation,
+        par=cliente.contact.email,
+    )
     compte = CompteClient.objects.get(customer=cliente.contact)
 
     class Agent:

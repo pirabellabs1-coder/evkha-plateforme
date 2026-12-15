@@ -150,7 +150,12 @@ function largeurUtile(element: HTMLElement | null | undefined): number {
  */
 export async function ouvrirSessionGoogle(
   jetonGoogle: string,
-  extras: { raison_sociale?: string; formule?: string; livrable?: string } = {},
+  extras: {
+    raison_sociale?: string;
+    formule?: string;
+    livrable?: string;
+    accord_assistance?: boolean;
+  } = {},
 ): Promise<SessionGoogle> {
   const reponse = await fetch(`${BASE}/api/public/google/`, {
     method: "POST",

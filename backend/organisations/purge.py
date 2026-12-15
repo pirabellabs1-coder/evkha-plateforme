@@ -58,6 +58,7 @@ from datetime import datetime
 from typing import Any
 
 from django.core.files.storage import default_storage
+from django.db.models import Q
 from django.db.models.signals import post_delete, pre_delete
 from django.dispatch import receiver
 from django.utils import timezone
@@ -194,7 +195,12 @@ def _expirees(maintenant: datetime) -> tuple[Any, datetime]:
     echeance = maintenant - retention.duree_pieces_jointes()
     return (
         PieceJointe.objects.filter(
-            categorie=CategorieFichier.DOCUMENT, created_at__lte=echeance
+            # Les documents, et les photos de porteur restées SANS commande :
+            # déposées puis abandonnées, elles n'ont plus de dossier qui les
+            # porte. Une photo rattachée suit son dossier.
+            Q(categorie=CategorieFichier.DOCUMENT)
+            | Q(categorie=CategorieFichier.PHOTO, commande__isnull=True),
+            created_at__lte=echeance,
         ).select_related("organisation"),
         echeance,
     )

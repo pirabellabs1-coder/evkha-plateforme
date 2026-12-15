@@ -375,6 +375,9 @@ def inscrire(request: HttpRequest) -> HttpResponse:
             # Un compte ouvert pour acheter UNE etude n'est pas un compte
             # d'abonne : il ne verra ni formules, ni achat de credits.
             a_l_unite=offre is not None,
+            # `is True` : la case cochée, et rien d'autre. Une chaîne « false »
+            # ou un 1 venus d'un client mal écrit ne valent pas un accord.
+            accord_assistance=charge.get("accord_assistance") is True,
         )
     except inscription.InscriptionRefuseeError as refus:
         return _refus(str(refus), refus.code, refus.statut)
@@ -546,6 +549,7 @@ def google_session(request: HttpRequest) -> HttpResponse:
             activer_abonnement=False,
             a_l_unite=offre is not None,
             message="Souscription demandée depuis la page partenaires (compte Google).",
+            accord_assistance=charge.get("accord_assistance") is True,
         )
     except inscription.InscriptionRefuseeError as refus:
         return _refus(str(refus), refus.code, refus.statut)

@@ -16,6 +16,7 @@ import {
   espaceApi,
   type ChampFormulaire,
   type DocumentCatalogue,
+  type PieceJointe,
 } from "../api";
 import * as f from "../format";
 import { peut, useMoi } from "../useMoi";
@@ -268,8 +269,25 @@ export function Commander() {
       void cache.invalidateQueries({ queryKey: ["espace", "fichiers"] }),
   });
 
+  // La photo du porteur : un champ à elle, pour le business plan seulement —
+  // c'est le seul document qui présente son porteur. Elle n'est PAS versée à
+  // la bibliothèque : elle appartient à cette commande, et son identifiant
+  // part avec elle.
+  const avecPhoto = choisi === "business_plan";
+  const [photo, setPhoto] = useState<PieceJointe | null>(null);
+  const depotPhoto = useMutation({
+    mutationFn: (fichier: File) => espaceApi.deposerFichier(fichier, "photo"),
+    onSuccess: (piece) => setPhoto(piece),
+  });
+
   const envoi = useMutation({
-    mutationFn: () => espaceApi.commander(choisi!, reponses, projet ?? undefined),
+    mutationFn: () =>
+      espaceApi.commander(
+        choisi!,
+        reponses,
+        projet ?? undefined,
+        avecPhoto ? photo?.id : undefined,
+      ),
     onSuccess: () => {
       // La saisie est partie : la garder en brouillon la ferait « restaurer »
       // à la prochaine commande, et quelqu'un l'enverrait une seconde fois.
@@ -641,6 +659,41 @@ export function Commander() {
           réutilise. Mais la carte le présentait comme les pièces de CETTE
           commande, et le client pressé ne fait pas la différence. On dit donc
           ce qui est vrai, et la liste porte désormais la date de dépôt. */}
+      {avecPhoto && (
+        <Carte
+          titre="Photo du porteur de projet"
+          note="Facultative. Elle est placée en tête du chapitre « Présentation du porteur de projet » de votre business plan."
+        >
+          <ZoneDepot
+            libelle={photo ? "Remplacer la photo" : "Ajouter votre photo"}
+            aide="Une photo de face, nette : JPEG, PNG ou WebP, 10 Mo maximum. Les photos d'iPhone au format HEIC sont à convertir en JPEG."
+            accepte="image/jpeg,image/png,image/webp"
+            tailleMax={10 * 1024 * 1024}
+            enCours={depotPhoto.isPending}
+            onDeposer={(fichier) => depotPhoto.mutate(fichier)}
+          />
+          {depotPhoto.isError && (
+            <p className="carte-note" role="alert" style={{ color: "var(--evkha-echec)" }}>
+              {depotPhoto.error instanceof ErreurApi
+                ? depotPhoto.error.message
+                : "Dépôt impossible — réessayez, ou vérifiez le format et la taille."}
+            </p>
+          )}
+          {photo && (
+            <p className="carte-note" role="status">
+              Photo retenue pour ce business plan : {photo.nom}.{" "}
+              <button
+                type="button"
+                className="bouton bouton-contour bouton-sm"
+                onClick={() => setPhoto(null)}
+              >
+                Ne pas la joindre
+              </button>
+            </p>
+          )}
+        </Carte>
+      )}
+
       <Carte
         titre="Vos documents"
         note="Tableaux financiers, études déjà réalisées, présentations. Cette bibliothèque appartient à votre organisation : elle reste d'une commande à l'autre tant que vous ne retirez pas un fichier."
@@ -693,7 +746,8 @@ export function Commander() {
           Tous les documents de cette bibliothèque sont lus au lancement de
           l'étude : PDF, Word, Excel et PowerPoint. Les images, les PDF
           scannés et les anciens formats (.doc, .xls, .ppt) ne sont pas lus :
-          enregistrez-les dans un format récent. Retirez avant de commander un
+          enregistrez-les dans un format récent. Pour un business plan, la
+          photo du porteur se dépose dans le champ prévu plus haut, pas ici. Retirez avant de commander un
           document qui ne concerne pas cette étude, et indiquez dans la
           question dédiée ce qu'il faut en retenir en priorité.
         </p>
