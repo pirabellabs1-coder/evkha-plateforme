@@ -79,6 +79,17 @@ class Mesure:
     figures_reparees: int = 0
     figures_en_tableau: int = 0
     figures_perdues: int = 0
+    #: Écartées parce que le lecteur a déjà la même figure, ou les mêmes
+    #: données, sous les yeux (`RapportAssemblage.graphiques_en_double`). Sans
+    #: elles le compte ne tombait pas juste : `f104f4d0`, 15/12/2026 — 12
+    #: demandées, 4 dessinées, 6 perdues, et deux figures nulle part. Une
+    #: figure PERDUE dont le tableau de repli existe déjà figure aussi ici :
+    #: les deux listes se recoupent, chaque ligne dit son cas.
+    figures_en_double: list[str] = field(default_factory=list)
+    #: Ce que chaque réparation a fait — données gardées, données écartées,
+    #: titre corrigé. Le nombre seul ne disait pas si la figure réparée
+    #: montrait encore ce que le chapitre annonçait.
+    figures_reparees_detail: list[str] = field(default_factory=list)
     sources: MesureDesSources | None = None
     chiffres_hors_socle: list[str] = field(default_factory=list)
     autres_anomalies: int = 0
@@ -136,7 +147,10 @@ class Mesure:
                 "reparees": self.figures_reparees,
                 "en_tableau": self.figures_en_tableau,
                 "perdues": self.figures_perdues,
+                "en_double": len(self.figures_en_double),
             },
+            "figures_en_double": self.figures_en_double,
+            "figures_reparees": self.figures_reparees_detail,
             # `null` et non zéro : le chapitre Sources était introuvable.
             "sources": None if sources is None else {
                 "exterieures": sources.exterieures,
@@ -533,6 +547,8 @@ def mesurer(job: GenerationJob) -> Mesure:
         figures_reparees=reparees,
         figures_en_tableau=len(rapport.graphiques_en_tableau),
         figures_perdues=len(rapport.graphiques_abandonnes),
+        figures_en_double=list(rapport.graphiques_en_double),
+        figures_reparees_detail=[str(ligne) for ligne in rapport.graphiques_repares],
         sources=mesurer_les_sources(sections),
         chiffres_hors_socle=hors_socle,
         autres_anomalies=len(controle.anomalies) - len(hors_socle),

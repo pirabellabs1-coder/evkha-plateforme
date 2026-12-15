@@ -191,3 +191,32 @@ def test_la_mesure_rend_chaque_defaut_par_controle_avec_son_total() -> None:
     # Le total reste juste quand les exemples sont plafonnés.
     assert groupes["visuels"][0] == {"total": 10}
     assert len(groupes["visuels"]) == 1 + 4
+
+
+def test_la_mesure_dit_les_figures_en_double_et_ce_que_les_reparations_ont_fait() -> None:
+    """`f104f4d0`, 15/12/2026 : 12 demandées, 4 dessinées, 6 perdues — et deux nulle part.
+
+    Les figures écartées comme doublons n'avaient pas de compteur : le compte
+    ne tombait pas juste, et rien ne disait où elles étaient passées (règle 1).
+    """
+    from generation.mesure import Mesure
+
+    mesure = Mesure(
+        figures_demandees=12,
+        figures_en_double=["Chapitre 15 · Marchés : même figure que plus haut"],
+        figures_reparees_detail=["Chapitre 2 · barres sur a, b ; écarté : c"],
+    ).en_dict()
+
+    assert mesure["figures"]["en_double"] == 1  # type: ignore[index]
+    assert mesure["figures_en_double"] == ["Chapitre 15 · Marchés : même figure que plus haut"]
+    assert mesure["figures_reparees"] == ["Chapitre 2 · barres sur a, b ; écarté : c"]
+
+
+def test_contre_epreuve_sans_doublon_la_mesure_rend_zero_et_des_listes_vides() -> None:
+    from generation.mesure import Mesure
+
+    mesure = Mesure(figures_demandees=3).en_dict()
+
+    assert mesure["figures"]["en_double"] == 0  # type: ignore[index]
+    assert mesure["figures_en_double"] == []
+    assert mesure["figures_reparees"] == []

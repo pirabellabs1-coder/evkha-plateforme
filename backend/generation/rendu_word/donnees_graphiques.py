@@ -660,7 +660,14 @@ def _en_barres(socle: Socle, identifiants: Sequence[str], motif: str) -> Resolut
     """
     repli = _scalaires(socle, "barres", identifiants)
     if repli.retenu:
-        return Resolution("barres", repli.donnees, motif=motif, converti=True)
+        # La forme d'ARRIVÉE, pas « barres » en dur : des marchés à plus de
+        # mille fois l'un de l'autre reviennent d'ici en étages (`_en_etages`).
+        return Resolution(
+            repli.type_graphique,
+            repli.donnees,
+            motif=f"{motif} ; {repli.motif}" if repli.motif else motif,
+            converti=True,
+        )
     return Resolution(motif=f"{motif} ; en barres non plus : {repli.motif}")
 
 
@@ -744,7 +751,14 @@ def _scalaires(
     if type_demande not in _SANS_AXE_COMMUN:
         ecart = ecart_d_echelle(valeurs, unite)
         if ecart:
-            return Resolution(motif=ecart)
+            # Même question que la règle des barres dans `resoudre`, posée plus
+            # tôt parce que le rapport passe mille : un marché total et un
+            # marché visé sont à 4 600 fois l'un de l'autre.
+            etages = (
+                _en_etages(socle, identifiants, ecart)
+                if type_demande in FORMES_EN_BARRES else None
+            )
+            return etages or Resolution(motif=ecart)
     if type_demande != "jauges":
         # Une jauge se lit contre son maximum, pas contre sa voisine : deux
         # notes égales y disent encore « 4 sur 5 ».
@@ -1576,5 +1590,41 @@ def resoudre(
     ecart = ecart_des_barres(resolution.type_graphique, resolution.donnees)
     if ecart:
         deja = f"{resolution.motif} ; " if resolution.motif else ""
-        return Resolution(motif=f"{deja}{ecart}")
+        return _en_etages(socle, identifiants, f"{deja}{ecart}") or Resolution(
+            motif=f"{deja}{ecart}"
+        )
     return resolution
+
+
+#: La seule nature que le moteur met de LUI-MÊME en étages. Des tailles de
+#: marché s'emboîtent par définition (monde ⊃ national ⊃ accessible ⊃ visé) ;
+#: deux effectifs, non — des salariés et des concurrents ne sont pas l'un dans
+#: l'autre. Quand le RÉDACTEUR demande un entonnoir d'effectifs, il en répond ;
+#: ici personne ne l'a demandé.
+_NATURE_MISE_EN_ETAGES = "marche"
+
+
+def _en_etages(
+    socle: Socle, identifiants: Sequence[str], motif: str,
+) -> Resolution | None:
+    """Des marchés que des barres ne montrent pas, en entonnoir — ou `None`.
+
+    Étude `f104f4d0`, re-mesurée le 15/12/2026 : « marché accessible, marché
+    visé » (160 fois), « marché total, marché accessible » (29 fois) demandés
+    en barres, refusés, partis en tableau. Deux valeurs : rien à découper, la
+    réparation n'avait aucun sous-groupe à proposer. Or l'écart d'échelle entre
+    deux marchés emboîtés n'est pas un défaut de la figure, c'est son propos —
+    et l'entonnoir, qui n'a pas d'axe commun, est la forme qui le montre
+    (`FORMES_EN_BARRES`).
+    """
+    donnees, absent = _resoudre_ids(socle, identifiants)
+    if absent or {nature_de(donnee) for donnee in donnees} != {_NATURE_MISE_EN_ETAGES}:
+        return None
+    etages = _scalaires(socle, "entonnoir", identifiants)
+    if not etages.retenu or etages.type_graphique != "entonnoir":
+        return None
+    return Resolution(
+        "entonnoir", etages.donnees, converti=True,
+        motif=f"{motif} — rendu en entonnoir : des marchés emboîtés se lisent "
+        "étage par étage, pas sur un même axe",
+    )
