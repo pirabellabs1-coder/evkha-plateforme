@@ -826,12 +826,21 @@ def _extraire_json(brut: str) -> dict:
 
 
 #: Ce qu'un JSON COUPE laisse encore lire : chaque champ complet, un par un.
-_VERDICT_LISIBLE_RE = re.compile(r'"verdict"\s*:\s*"(pass|fix)"', re.IGNORECASE)
+#:
+#: SEUL UN « fix » SE RECUPERE. Un « pass » lu dans une reponse coupee n'est pas
+#: un verdict : la suite, perdue, pouvait le dementir (une reponse « non », un
+#: second objet corrige), et le gabarit du prompt lui-meme s'ecrit
+#: `"verdict": "pass" ou "fix"`. L'accepter fermait l'incident d'un bloc et
+#: levait le blocage sur une phrase que personne n'avait finie (regle 1).
+_VERDICT_LISIBLE_RE = re.compile(r'"verdict"\s*:\s*"(fix)"', re.IGNORECASE)
 _NOTE_LISIBLE_RE = re.compile(r'"note_corrective"\s*:\s*("(?:[^"\\]|\\.)*")')
 _REPONSE_LISIBLE_RE = re.compile(r"\{[^{}]*\}")
 
 #: Les reponses qui nomment un defaut (« non », « partiel », « partiellement »).
-_REPONSE_NEGATIVE_RE = re.compile(r"^\s*(?:non|partiel)", re.IGNORECASE)
+#: Le mot seul : « non applicable » et « non concerne » ne nomment aucun defaut.
+_REPONSE_NEGATIVE_RE = re.compile(
+    r"^\s*(?:non|partiel(?:lement)?)\s*[.!]?\s*$", re.IGNORECASE,
+)
 
 
 def _lire_ce_qui_reste(brut: str) -> dict[str, Any]:
@@ -1098,10 +1107,12 @@ def check_bloc(
     # meme si son verdict se lit encore — il a perdu ses points d'enrichissement
     # ; ce qui en reste lisible ne sert qu'apres ce second essai, pour ne pas
     # jeter une note ecrite en toutes lettres.
+    premier_essai = None
     if (
         not _extraire_json(resultat_api.content)
         or _construire_result(bloc, resultat_api.content, resultat_api).non_juge
     ):
+        premier_essai = resultat_api
         resultat_api = client.complete(
             system=system,
             prompt=prompt,
@@ -1123,6 +1134,13 @@ def check_bloc(
     )
 
     result = _construire_result(bloc, resultat_api.content, resultat_api)
+    if result.non_juge and premier_essai is not None:
+        # Le second essai ne dit rien, le premier nommait un defaut dans un
+        # JSON coupe : c'est le seul constat que quelqu'un ait ecrit, on le
+        # garde plutot que de declarer le bloc non juge.
+        du_premier = _construire_result(bloc, premier_essai.content, premier_essai)
+        if not du_premier.non_juge:
+            result = du_premier
 
     if result.est_ok and persister_enrichissements and result.points_a_enrichir:
         enrichir_fiche_apres_check(

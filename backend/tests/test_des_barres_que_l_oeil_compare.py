@@ -207,3 +207,37 @@ def test_contre_epreuve_deux_valeurs_incomparables_restent_un_tableau() -> None:
 
     assert [bloc["type"] for bloc in blocs] == ["tableau"]
     assert len(rapport.graphiques_abandonnes) == 1
+
+
+# ── Un entonnoir montre des étages emboîtés (relecture du 15/12/2026) ────────
+
+
+def _taux() -> Socle:
+    return _socle(
+        _d("taux_retention", "Taux de rétention", 80, "%"),
+        _d("taux_marge_brute", "Taux de marge brute", 65, "%"),
+        _d("taux_conversion", "Taux de conversion", 8, "%"),
+    )
+
+
+def test_trois_taux_ne_font_pas_un_entonnoir() -> None:
+    """Triés du plus grand au plus petit, ils dessinaient un resserrement inventé."""
+    resolution = resoudre(
+        _taux(), "entonnoir", ["taux_retention", "taux_marge_brute", "taux_conversion"],
+    )
+
+    assert resolution.type_graphique != "entonnoir"
+    assert "emboîtés" in resolution.motif
+
+
+@pytest.mark.parametrize("rang", range(6))
+def test_le_catalogue_ne_propose_pas_d_entonnoir_de_taux(rang: int) -> None:
+    """Quel que soit le tour de la rotation des formes."""
+    from generation.rendu_word import catalogue_figures
+
+    proposition = catalogue_figures._proposer(
+        _taux(), ("taux_retention", "taux_marge_brute", "taux_conversion"), rang,
+    )
+
+    assert proposition is not None
+    assert proposition.type_graphique != "entonnoir"

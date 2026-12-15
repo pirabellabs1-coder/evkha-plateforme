@@ -1441,6 +1441,7 @@ def _executer_check_avec_retry(
     chapitre 1, au lieu de loguer un incident non bloquant et de continuer.
     """
     result = check_bloc(job, bloc, chapitres, client=client)
+    reponse_illisible: dict[str, Any] | None = None
 
     if result.est_ok:
         return
@@ -1488,15 +1489,19 @@ def _executer_check_avec_retry(
                 # Le rejeu juge la fiche CORRIGÉE sur ce qu'on lui a demandé de
                 # corriger (`note_precedente`) : rejugée à neuf, elle recevait
                 # une autre note, et aucune reprise ne pouvait converger.
-                result = check_bloc(
+                rejeu = check_bloc(
                     job, bloc, [fiche], client=client,
                     note_precedente=result.note_corrective,
                 )
-                if result.est_ok:
+                if rejeu.est_ok:
                     return
-                if result.non_juge:
-                    _signaler_le_bloc_non_juge(job, bloc, result)
-                    return
+                if rejeu.non_juge:
+                    # Le rejeu ne dit rien : le defaut nomme avant lui reste le
+                    # seul constat ecrit. On sort avec CETTE note, pas avec la
+                    # phrase « non juge » qui l'effacerait.
+                    reponse_illisible = _diagnostic_de_la_reponse(rejeu)
+                    break
+                result = rejeu
         # LA FICHE REFUSEE NE TUE PLUS L'ETUDE.
         #
         # Decision cliente du 12/08/2026 : « quand il s'agit d'une incoherence,
@@ -1527,6 +1532,7 @@ def _executer_check_avec_retry(
                 "gate a la fin"
             ),
             severity=IncidentSeverity.HIGH,
+            diagnostic=reponse_illisible,
         )
         _log.warning(
             "Job %s : CHECK INITIAL non resolu apres %s reprise(s). La redaction "
@@ -1562,7 +1568,7 @@ def _executer_check_avec_retry(
         return
 
     retries = 0
-    while retries < _MAX_CHECK_RETRIES and not result.est_ok and not result.non_juge:
+    while retries < _MAX_CHECK_RETRIES and not result.est_ok:
         retries += 1
         for chap in chapitres:
             try:
@@ -1618,17 +1624,33 @@ def _executer_check_avec_retry(
             # un controle qui n'a rien a comparer est un echec, pas un succes
             # (regle 1). On sort par l'incident, sans rejouer a vide.
             break
-        result = check_bloc(
+        rejeu = check_bloc(
             job, bloc, chapitres, client=client, note_precedente=result.note_corrective,
         )
+        if rejeu.non_juge:
+            # Meme regle que `rejouer_les_checks_ouverts` : un rejeu qui ne dit
+            # rien ne remplace pas le seul defaut que quelqu'un ait nomme.
+            reponse_illisible = _diagnostic_de_la_reponse(rejeu)
+            break
+        result = rejeu
 
-    if result.non_juge:
-        _signaler_le_bloc_non_juge(job, bloc, result)
-    elif not result.est_ok:
+    if not result.est_ok:
         _log_incident_check(
             job, bloc, result.note_corrective,
             titre=f"CHECK {bloc.check_numero} (bloc {bloc.identifiant}) echoue apres retry",
+            diagnostic=reponse_illisible,
         )
+
+
+def _diagnostic_de_la_reponse(result: CheckResult) -> dict[str, Any]:
+    """De quoi comprendre pourquoi une reponse du relecteur ne se lisait pas."""
+    brut = result.raw_response or ""
+    return {
+        "tokens_de_sortie": result.output_tokens,
+        "longueur": len(brut),
+        "debut": brut[:400],
+        "fin": brut[-400:] if len(brut) > 400 else "",
+    }
 
 
 def _signaler_le_bloc_non_juge(
@@ -1641,7 +1663,6 @@ def _signaler_le_bloc_non_juge(
     que la phrase fabriquee a sa place, et plus aucun moyen de dire si la
     reponse etait coupee, vide ou hors format.
     """
-    brut = result.raw_response or ""
     _log_incident_check(
         job, bloc, result.note_corrective,
         titre=(
@@ -1653,12 +1674,7 @@ def _signaler_le_bloc_non_juge(
             else IncidentSeverity.MEDIUM
         ),
         jamais_juge=True,
-        diagnostic={
-            "tokens_de_sortie": result.output_tokens,
-            "longueur": len(brut),
-            "debut": brut[:400],
-            "fin": brut[-400:] if len(brut) > 400 else "",
-        },
+        diagnostic=_diagnostic_de_la_reponse(result),
     )
     _log.warning(
         "Job %s : CHECK %s (bloc %s) sans verdict exploitable (%s tokens de "

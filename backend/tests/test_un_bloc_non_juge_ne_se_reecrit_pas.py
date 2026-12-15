@@ -289,3 +289,131 @@ def test_la_fiche_jamais_jugee_est_jugee_et_non_retouchee(
 
     assert rejuges == [[0]]
     assert retouches == [], "une absence de jugement n'est pas un reproche"
+
+
+# ── 5. Ce que la relecture du 15/12/2026 a trouvé dans le correctif ──────────
+
+PASS_COUPE = (
+    '```json\n{"verdict": "pass", "reponses_questions": ['
+    '{"numéro": 1, "reponse": "non", "commentaire": "Ch. 22 : le total est faux."}, '
+    '{"numéro": 2, "reponse": "ou'
+)
+
+
+@pytest.mark.parametrize("brut", [
+    PASS_COUPE,
+    '```json\n{"verdict": "pass", "reponses_questi',
+    'Je dois répondre au format {"verdict": "pass" ou "fix", ...} mais je ne peux pas.',
+    '{"verdict": "pass", "reponses_questions": [ {"verdict": "fix", "note_corr',
+])
+def test_un_pass_lu_dans_une_reponse_coupee_n_est_pas_un_verdict(brut: str) -> None:
+    """La suite, perdue, pouvait le démentir : on ne lève pas un blocage dessus."""
+    resultat = _resultat(brut)
+
+    assert not resultat.est_ok
+    assert resultat.non_juge
+
+
+def test_deux_pass_coupes_ne_ferment_pas_l_incident(
+    job: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    incident = _incident(job)
+    monkeypatch.setattr(checks_blocs, "check_bloc", lambda *a, **k: _resultat(PASS_COUPE))
+
+    fermes = checks_blocs.rejouer_les_checks_ouverts(
+        job, client=object(), chapitres_reecrits=[22],  # type: ignore[arg-type]
+    )
+
+    incident.refresh_from_db()
+    assert fermes == 0
+    assert incident.status != "resolved"
+    assert incident.details["note_corrective"] == "Ch. 22 : aligner le total."
+
+
+@pytest.mark.parametrize("reponse", ["non applicable", "Non concerné", "non pertinent ici"])
+def test_une_reponse_non_applicable_ne_nomme_aucun_defaut(reponse: str) -> None:
+    resultat = _resultat(_json(verdict="fix", note_corrective="", reponses_questions=[
+        {"numéro": 4, "reponse": reponse, "commentaire": "Ce bloc ne contient aucun tableau."},
+    ]))
+
+    assert resultat.non_juge
+    assert "aucun tableau" not in resultat.note_corrective
+
+
+@pytest.mark.parametrize("reponse", ["non", "Non.", "partiel", "Partiellement"])
+def test_contre_epreuve_un_non_franc_nomme_le_defaut(reponse: str) -> None:
+    resultat = _resultat(_json(verdict="fix", note_corrective="", reponses_questions=[
+        {"numéro": 2, "reponse": reponse, "commentaire": "Ch. 22 : le total est faux."},
+    ]))
+
+    assert not resultat.non_juge
+    assert "le total est faux" in resultat.note_corrective
+
+
+class _Client:
+    """Un relecteur dont les réponses sont écrites d'avance."""
+
+    def __init__(self, *contenus: str) -> None:
+        self.contenus = list(contenus)
+        self.appels = 0
+
+    def complete(self, **_kw: Any) -> Any:
+        from integrations.claude import ClaudeResult
+
+        contenu = self.contenus[min(self.appels, len(self.contenus) - 1)]
+        self.appels += 1
+        return ClaudeResult(
+            content=contenu, input_tokens=100, output_tokens=50, model="claude-sonnet-5",
+        )
+
+
+FIX_COUPE = (
+    '```json\n{"verdict": "fix", "reponses_questions": [], '
+    '"note_corrective": "Ch. 22 : remplacer 12 par 14.", '
+    '"points_a_enrichir_fiche": [{"cle": "nb", "valeur": "14 sou'
+)
+
+
+def test_la_note_du_premier_essai_survit_a_un_second_essai_vide(job: Any) -> None:
+    client = _Client(FIX_COUPE, "")
+    chapitres = list(job.chapters.filter(chapter_number__in=BLOC_J.chapitres))
+
+    resultat = checks_blocs.check_bloc(job, BLOC_J, chapitres, client=client)
+
+    assert client.appels == 2, "un JSON coupé se rejoue toujours"
+    assert not resultat.non_juge
+    assert resultat.note_corrective == "Ch. 22 : remplacer 12 par 14."
+
+
+def test_contre_epreuve_un_second_essai_lisible_l_emporte(job: Any) -> None:
+    client = _Client(FIX_COUPE, _json(verdict="pass", reponses_questions=[], note_corrective=""))
+    chapitres = list(job.chapters.filter(chapter_number__in=BLOC_J.chapitres))
+
+    resultat = checks_blocs.check_bloc(job, BLOC_J, chapitres, client=client)
+
+    assert resultat.est_ok
+
+
+def test_un_rejeu_illisible_ne_fait_pas_perdre_le_defaut_nomme(
+    job: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """« fix » nommé, chapitres réécrits, puis un rejeu vide : la note reste."""
+    from generation import cost
+
+    monkeypatch.setattr(cost, "reprise_financable", lambda *a, **k: True)
+    job.chapters.filter(chapter_number__in=BLOC_J.chapitres).update(status="done")
+    note = "Ch. 22 : remplacer « 12 sources » par « 14 sources »."
+    verdicts = iter([
+        _resultat(_json(verdict="fix", reponses_questions=[], note_corrective=note)),
+        _resultat(""),
+    ])
+    monkeypatch.setattr(moteur, "check_bloc", lambda *a, **k: next(verdicts))
+    monkeypatch.setattr(moteur, "regenerate_chapter", lambda *a, **k: None)
+    chapitres = list(job.chapters.filter(chapter_number__in=BLOC_J.chapitres))
+
+    moteur._executer_check_avec_retry(job, BLOC_J, chapitres=chapitres, client=None)  # type: ignore[arg-type]
+
+    (details,) = _incidents(job)
+    assert details["note_corrective"] == note
+    assert "jamais_juge" not in details
+    assert details["reponse_inexploitable"]["longueur"] == 0

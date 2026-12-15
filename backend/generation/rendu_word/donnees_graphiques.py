@@ -357,6 +357,11 @@ _ADDITIVE: dict[str, bool] = {
     "note": False, "duree": False,
 }
 
+#: Les natures dont les valeurs peuvent être des ÉTAGES l'une de l'autre — ce
+#: que dessine un entonnoir : un marché dans un marché, des visiteurs devenus
+#: clients. Un taux, une charge, un prix ne contiennent pas le suivant.
+NATURES_QUI_S_EMBOITENT = frozenset({"marche", "effectif", "flux_d_unites"})
+
 _NOMS_DE_NATURE: dict[str, str] = {
     "marche": "tailles de marché, qui s'emboîtent",
     "produit": "chiffres d'affaires",
@@ -816,6 +821,17 @@ def _scalaires(
                 "natures différentes ("
                 + " ; ".join(sorted(_nom_de_nature(n) for n in natures))
                 + ") — rendu en barres",
+            )
+        # Une seule nature ne suffit pas : il faut qu'elle S'EMBOÎTE. Trois
+        # taux (rétention 80 %, marge 65 %, conversion 2 %) ou trois charges
+        # triés du plus grand au plus petit dessinent un resserrement qui
+        # n'existe pas — aucun n'est une partie du précédent.
+        if not natures <= NATURES_QUI_S_EMBOITENT:
+            return _en_barres(
+                socle, identifiants,
+                "un entonnoir montre des étages emboîtés, et des "
+                + " ; ".join(sorted(_nom_de_nature(n) for n in natures))
+                + " ne sont pas des parties les uns des autres — rendu en barres",
             )
         # L'entonnoir se lit du plus large au plus étroit ; on trie plutôt que
         # d'exiger du modèle qu'il déclare ses identifiants dans le bon ordre.
