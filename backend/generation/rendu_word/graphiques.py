@@ -589,6 +589,23 @@ def anneau(
 _ENTONNOIR_LARGEUR_MAX = 1.0
 _ENTONNOIR_LARGEUR_MIN = 0.34
 
+#: Épaisseur d'une marche, en pixels : celle de son TEXTE, plus une marge. Elle
+#: ne dépend pas du nombre de marches. La hauteur de l'image était fixée à trois
+#: marches au moins, et deux marches se partageaient la place de trois : un
+#: marché accessible face à un marché visé sortait en pavé sombre de 220 pixels
+#: sur toute la largeur — le reproche qu'Evangéline faisait aux barres (« des
+#: gros pavés noirs », étude `a6947890`).
+_ENTONNOIR_LIGNE_PX = 38
+_ENTONNOIR_MARGE_PX = 42
+_ENTONNOIR_ECART_PX = 16
+
+
+def _hauteur_du_titre_px() -> int:
+    """La place du titre dessiné dans l'image, quand il y en a un."""
+    if not _titre_courant:
+        return 0
+    return 50 + 50 * len(textwrap.wrap(_titre_courant, _TITRE_LARGEUR))
+
 
 def entonnoir(
     palette: Palette,
@@ -619,7 +636,11 @@ def entonnoir(
     diagramme en barres — ce que la largeur proportionnelle, elle, laissait
     croire.
     """
-    figure, axes = _figure(palette, hauteur_ratio=0.11 * max(len(etapes), 3))
+    lignes = max((nom.count("\n") + 1 for nom, _valeur in etapes), default=1)
+    marche_px = lignes * _ENTONNOIR_LIGNE_PX + _ENTONNOIR_MARGE_PX
+    pas_px = marche_px + _ENTONNOIR_ECART_PX
+    hauteur_px = max(len(etapes), 1) * pas_px + _hauteur_du_titre_px()
+    figure, axes = _figure(palette, hauteur_ratio=hauteur_px / LARGEUR_PX)
     couleurs = _couleurs(palette, len(etapes))
     dernier = max(len(etapes) - 1, 1)
     for index, (nom, valeur) in enumerate(etapes):
@@ -627,7 +648,8 @@ def entonnoir(
             (_ENTONNOIR_LARGEUR_MAX - _ENTONNOIR_LARGEUR_MIN) * index / dernier
         )
         axes.barh(
-            index, largeur, left=(1 - largeur) / 2, height=0.62, color=couleurs[index]
+            index, largeur, left=(1 - largeur) / 2, height=marche_px / pas_px,
+            color=couleurs[index],
         )
         # La couleur du texte se déduit du FOND RÉEL de la marche, jamais de
         # son rang. Elle se déduisait de l'index — clair sur la première,
@@ -650,7 +672,9 @@ def entonnoir(
             fontsize=10, color=couleur_texte, fontweight="bold",
         )
     axes.set_xlim(0, 1)
-    axes.invert_yaxis()
+    # De la première marche en haut à la dernière en bas, sans la marge que
+    # matplotlib ajoute d'office.
+    axes.set_ylim(max(len(etapes), 1) - 0.5, -0.5)
     axes.set_xticks([])
     axes.set_yticks([])
     return _exporter(figure, palette)
