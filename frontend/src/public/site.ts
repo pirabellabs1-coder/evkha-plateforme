@@ -37,28 +37,60 @@ export type Chargement<T> =
   | { etat: "recu"; donnees: T }
   | { etat: "panne" };
 
+/** Au-delà, une attente se dit comme une panne. Une requête sans réponse ne
+ *  lève JAMAIS d'erreur d'elle-même : la page restait sur « Tarif en cours de
+ *  chargement… » aussi longtemps que le navigateur patientait. Une réponse
+ *  tardive est encore prise : les prix remplacent alors la phrase de panne. */
+export const ATTENTE_MAX_MS = 12_000;
+
 /** `charger` doit être une fonction stable (définie hors du composant) :
- *  elle est la dépendance de l'effet. */
-export function useChargement<T>(charger: () => Promise<T>): Chargement<T> {
-  const [chargement, setChargement] = useState<Chargement<T>>({
-    etat: "attente",
+ *  elle est la dépendance de l'effet.
+ *
+ *  `ecrit` : ce que le serveur a déjà posé dans la page (`catalogueEcrit`).
+ *  Présent, la page s'ouvre dessus, sans attente ; le catalogue est demandé
+ *  quand même, et sa réponse prend la place. Si cette demande échoue, ce qui
+ *  est affiché RESTE : c'est une réponse du serveur, vieille d'une visite. */
+export function useChargement<T>(
+  charger: () => Promise<T>,
+  ecrit?: () => T | null,
+): Chargement<T> {
+  const [chargement, setChargement] = useState<Chargement<T>>(() => {
+    const donnees = ecrit?.() ?? null;
+    return donnees === null ? { etat: "attente" } : { etat: "recu", donnees };
   });
 
   useEffect(() => {
     let vivant = true;
+    const dirLaPanne = () => {
+      if (!vivant) return;
+      setChargement((avant) => (avant.etat === "recu" ? avant : { etat: "panne" }));
+    };
+    const minuterie = window.setTimeout(dirLaPanne, ATTENTE_MAX_MS);
     charger()
       .then((donnees) => {
         if (vivant) setChargement({ etat: "recu", donnees });
       })
-      .catch(() => {
-        if (vivant) setChargement({ etat: "panne" });
-      });
+      .catch(dirLaPanne)
+      .finally(() => window.clearTimeout(minuterie));
     return () => {
       vivant = false;
+      window.clearTimeout(minuterie);
     };
   }, [charger]);
 
   return chargement;
+}
+
+/** Marque un emplacement que le serveur remplira dans la page écrite.
+ *
+ *  Le pré-rendu (`scripts/prerendre.mjs`) remplace le texte de l'élément par
+ *  la variable de ce nom, posée par `organisations.prix_ecrits`. Seulement en
+ *  ATTENTE : une fois le catalogue reçu, l'élément porte son vrai prix. */
+export function ecrit(
+  cle: string,
+  etat: Tarif["etat"] | Chargement<unknown>["etat"] = "attente",
+): { "data-ecrit"?: string } {
+  return etat === "attente" ? { "data-ecrit": cle } : {};
 }
 
 // ── Les prix, calculés sur ce que l'API rend ────────────────────────────────

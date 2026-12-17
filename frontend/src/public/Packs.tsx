@@ -91,6 +91,7 @@ import {
 } from "./contenuPacks";
 import { ID_DU_CONTENU, LIENS } from "./contenuSite";
 import { chargerFormations, type FormationPublique } from "./donnees";
+import { formationsEcrites } from "./catalogueEcrit";
 import { EnTeteSite } from "./EnTeteSite";
 import { Bouton, BoutonPause } from "./PiecesSite";
 import { PiedSite } from "./PiedSite";
@@ -190,7 +191,7 @@ type Appel = Chargement<FormationPublique[]>["etat"];
  *  pas en ligne : aucun chiffre. Les phrases s'affichent alors sans leur
  *  mention (voir `chiffresDesPacks`). */
 function useFormationOfferte(): { chiffres: Chiffres; appel: Appel } {
-  const formations = useChargement(chargerFormations);
+  const formations = useChargement(chargerFormations, formationsEcrites);
   return {
     chiffres: chiffresDesPacks(
       formations.etat === "recu" ? formations.donnees : null,

@@ -86,6 +86,7 @@ import {
   lienCommande,
   type LivrablePublic,
 } from "./donnees";
+import { livrablesEcrits } from "./catalogueEcrit";
 import { EnTeteSite } from "./EnTeteSite";
 import { Bouton, BoutonPause } from "./PiecesSite";
 import { PiedSite } from "./PiedSite";
@@ -95,6 +96,7 @@ import {
   lisible,
   tarifDe,
   useAimants,
+  ecrit,
   useChargement,
   useMenu,
   usePause,
@@ -246,7 +248,12 @@ function Carte({
               <span className="etu-prix-mention"> {MENTION_DU_PRIX}</span>
             </p>
           ) : (
-            <p className="etu-prix-absent">{provisoire ? TARIFS.attente : TARIFS.absent}</p>
+            <p
+              className="etu-prix-absent"
+              {...(provisoire ? ecrit(`livrable_slug_${etude.slug}`) : {})}
+            >
+              {provisoire ? TARIFS.attente : TARIFS.absent}
+            </p>
           )}
           <Bouton
             lien={lienCommande(etude.slug)}
@@ -300,7 +307,12 @@ function Fourchette({ tarif, libelle }: { tarif: Tarif; libelle: string }) {
   if (tarif.etat !== "connu") {
     return (
       <>
-        <span className="etu-preuve-absent">{TARIFS[tarif.etat]}</span>
+        <span
+          className="etu-preuve-absent"
+          {...ecrit("livrables_fourchette", tarif.etat)}
+        >
+          {TARIFS[tarif.etat]}
+        </span>
         <span className="etu-preuve-libelle">{libelle}</span>
       </>
     );
@@ -319,7 +331,7 @@ function Fourchette({ tarif, libelle }: { tarif: Tarif; libelle: string }) {
 const SERVICES_DES_ETUDES = servicesDesEtudes(DESCRIPTION_DE_LA_PAGE);
 
 export function NosEtudes() {
-  const livrables = useChargement(chargerLivrables);
+  const livrables = useChargement(chargerLivrables, livrablesEcrits);
   const menu = useMenu();
   const { fige, basculer: basculerLaPause } = usePause();
   const page = useRef<HTMLDivElement>(null);
@@ -328,7 +340,8 @@ export function NosEtudes() {
   // être observées à leur tour. L'option : sur cette page comme sur l'accueil,
   // le mouvement réduit garde la révélation (en fondu seul, voir `Site.css`)
   // au lieu de tout afficher d'emblée.
-  useReveler(page, livrables.etat, { memeEnMouvementReduit: true });
+  const nombre = livrables.etat === "recu" ? livrables.donnees.length : 0;
+  useReveler(page, `${livrables.etat}:${nombre}`, { memeEnMouvementReduit: true });
   useAimants(page);
   useTitreDePage(TITRE_DE_LA_PAGE, DESCRIPTION_DE_LA_PAGE);
   useDonneesStructurees(SERVICES_DES_ETUDES);
@@ -505,7 +518,7 @@ export function NosEtudes() {
                 quatre études de la page qui les vend. */}
             {livrables.etat === "attente" && (
               <>
-                <p className="etu-attente" role="status">
+                <p className="etu-attente" role="status" {...ecrit("livrables_liste")}>
                   {CARTES.attente}
                 </p>
                 <ol className="etu-cartes">

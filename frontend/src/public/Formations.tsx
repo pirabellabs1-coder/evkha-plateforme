@@ -176,6 +176,7 @@ import {
   type FormationPublique,
   type ModulePublic,
 } from "./donnees";
+import { formationsEcrites } from "./catalogueEcrit";
 import { EnTeteSite } from "./EnTeteSite";
 import { Bouton, BoutonPause, type Aspect } from "./PiecesSite";
 import { PiedSite } from "./PiedSite";
@@ -185,6 +186,7 @@ import {
   tarifDe,
   titreDOnglet,
   useAimants,
+  ecrit,
   useChargement,
   useMenu,
   usePause,
@@ -281,15 +283,24 @@ function donneesStructurees(
  *  ligne). Jamais un montant de repli. */
 function Prix({
   tarif,
+  cle,
   className = "for-prix",
   classeSansPrix = "for-prix-absent",
 }: {
   tarif: Tarif;
+  cle: CleDeFormation;
   className?: string;
   classeSansPrix?: string;
 }) {
   if (tarif.etat !== "connu") {
-    return <p className={classeSansPrix}>{TARIFS[tarif.etat]}</p>;
+    return (
+      <p
+        className={classeSansPrix}
+        {...ecrit(`formation_${SLUGS_DES_FORMATIONS[cle]}`, tarif.etat)}
+      >
+        {TARIFS[tarif.etat]}
+      </p>
+    );
   }
   return <p className={className}>{tarif.texte}</p>;
 }
@@ -948,7 +959,7 @@ function CarteDuCatalogue({
             <small className="for-carte-surtitre">{carte.sousTitre}</small>
           )}
           <h3 id={titre}>{carte.titre}</h3>
-          <Prix tarif={etat.tarif} />
+          <Prix tarif={etat.tarif} cle={carte.cle} />
           {carte.mention && <p className="for-carte-mention">{carte.mention}</p>}
           {/* Le bouton mène à la PAGE de la formation, pas à une inscription :
               il reste actif même quand la formation n'est pas en ligne. */}
@@ -990,7 +1001,7 @@ export function Formations() {
   const p = PAGE_CATALOGUE;
   const [amorce, ...recit] = p.pourquoi.paragraphes;
   const fin = ARTICULATION.finDuCatalogue;
-  const chargement = useChargement(chargerFormations);
+  const chargement = useChargement(chargerFormations, formationsEcrites);
 
   return (
     <Gabarit
@@ -1515,7 +1526,7 @@ function Programme({
 }
 
 function PageDeFormation({ fiche: releve }: { fiche: Fiche }) {
-  const chargement = useChargement(chargerFormations);
+  const chargement = useChargement(chargerFormations, formationsEcrites);
   const { tarif, formation } = etatDe(chargement, releve.cle);
 
   // Le texte de la fiche, avec les chiffres que le serveur rend pour CETTE
@@ -1580,7 +1591,7 @@ function PageDeFormation({ fiche: releve }: { fiche: Fiche }) {
               ))}
             </ul>
             <div className="for-achat acc-entre" style={variables({ "--i": 4 })}>
-              <Prix tarif={tarif} />
+              <Prix tarif={tarif} cle={cle} />
               <BoutonDInscription
                 cle={cle}
                 libelle={fiche.achat}
@@ -1856,7 +1867,7 @@ function PageDeFormation({ fiche: releve }: { fiche: Fiche }) {
           <div className="for-pratique" data-reveal="">
             <div className="for-pratique-tete">
               <small>{ARTICULATION.ouverture.etiquetteDuPrix}</small>
-              <Prix tarif={tarif} />
+              <Prix tarif={tarif} cle={cle} />
               <BoutonDInscription
                 cle={cle}
                 libelle={fiche.achat}
@@ -1918,6 +1929,7 @@ function PageDeFormation({ fiche: releve }: { fiche: Fiche }) {
           <h2>{fiche.fin.titre}</h2>
           <Prix
             tarif={tarif}
+            cle={cle}
             className="acc-fin-corps for-fin-prix"
             classeSansPrix="acc-fin-corps for-fin-sans-prix"
           />

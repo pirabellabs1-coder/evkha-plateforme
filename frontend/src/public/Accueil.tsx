@@ -88,6 +88,7 @@ import {
   type FormulePublique,
   type LivrablePublic,
 } from "./donnees";
+import { boutiqueEcrite, formulesEcrites, livrablesEcrits } from "./catalogueEcrit";
 import { EnTeteSite } from "./EnTeteSite";
 import { texteDuFormulaire } from "./contenuAudience";
 import { FormulaireRessource } from "./FormulaireAudience";
@@ -100,6 +101,7 @@ import {
   mouvementReduit,
   tarifDe,
   useAimants,
+  ecrit,
   useChargement,
   useMedia,
   useMenu,
@@ -131,6 +133,11 @@ const ANNEE = new Date().getFullYear();
  *  disparaître la section au lieu de dire la panne. */
 function chargerEtudesPretes(): Promise<ProduitResume[]> {
   return chargerCatalogue().then((catalogue) => catalogue.produits);
+}
+
+/** Les mêmes, telles que le serveur les a écrites dans la page. */
+function etudesPretesEcrites(): ProduitResume[] | null {
+  return boutiqueEcrite()?.produits ?? null;
 }
 
 type Catalogues = {
@@ -192,6 +199,21 @@ type Affichage = {
   titre: string;
   points: string[];
 };
+
+/** L'emplacement de chaque offre dans la page écrite par le serveur (voir
+ *  `site.ecrit`). Le calcul est le même, des deux côtés, que ci-dessous. */
+function cleDeLOffre(offre: Offre): string {
+  switch (offre.prix) {
+    case "boutique-plancher":
+      return "boutique_plancher";
+    case "livrables-fourchette":
+      return "livrables_fourchette";
+    case "formule-plancher":
+      return "formules_plancher";
+    case "formule-nommee":
+      return `formule_${offre.codeFormule ?? ""}`;
+  }
+}
 
 function affichageDeLOffre(offre: Offre, catalogues: Catalogues): Affichage {
   const base = { titre: offre.titre, points: offre.points };
@@ -258,9 +280,21 @@ function affichageDeLOffre(offre: Offre, catalogues: Catalogues): Affichage {
 }
 
 /** Un prix, ou la phrase qui dit pourquoi il manque. */
-function Montant({ tarif, mention }: { tarif: Tarif; mention?: string }) {
+function Montant({
+  tarif,
+  mention,
+  cle,
+}: {
+  tarif: Tarif;
+  mention?: string;
+  cle: string;
+}) {
   if (tarif.etat !== "connu") {
-    return <p className="acc-prix-absent">{TARIFS[tarif.etat]}</p>;
+    return (
+      <p className="acc-prix-absent" {...ecrit(cle, tarif.etat)}>
+        {TARIFS[tarif.etat]}
+      </p>
+    );
   }
   return (
     <p className="acc-prix">
@@ -509,7 +543,12 @@ function Atelier({ plancher }: { plancher: Tarif }) {
           {plancher.etat === "connu" ? (
             <b>{plancher.texte}</b>
           ) : (
-            <span className="acc-bulle-absent">{TARIFS[plancher.etat]}</span>
+            <span
+              className="acc-bulle-absent"
+              {...ecrit("livrables_plancher", plancher.etat)}
+            >
+              {TARIFS[plancher.etat]}
+            </span>
           )}
           {ATELIER.bulle.delai}
           <span className="acc-bulle-formats">{ATELIER.bulle.formats}</span>
@@ -619,7 +658,11 @@ function EtudesPretes({ boutique }: { boutique: Chargement<ProduitResume[]> }) {
 
         {boutique.etat === "attente" && (
           <>
-            <p className="visuellement-cache" role="status">
+            <p
+              className="visuellement-cache"
+              role="status"
+              {...ecrit("boutique_liste")}
+            >
               {ETUDES_PRETES.attente}
             </p>
             <div className="acc-pretes" aria-hidden="true">
@@ -715,9 +758,9 @@ const ORGANISATION_ET_SITE = organisationEtSite(DESCRIPTION_DE_LA_PAGE);
 
 export function Accueil() {
   const catalogues: Catalogues = {
-    livrables: useChargement(chargerLivrables),
-    formules: useChargement(chargerFormules),
-    boutique: useChargement(chargerEtudesPretes),
+    livrables: useChargement(chargerLivrables, livrablesEcrits),
+    formules: useChargement(chargerFormules, formulesEcrites),
+    boutique: useChargement(chargerEtudesPretes, etudesPretesEcrites),
   };
 
   const menu = useMenu();
@@ -737,7 +780,8 @@ export function Accueil() {
   // répond, et doivent être observées à leur tour. L'option : sur cette
   // page, le mouvement réduit garde la révélation (en fondu seul, voir la
   // feuille) au lieu de tout afficher d'emblée.
-  useReveler(page, catalogues.boutique.etat, { memeEnMouvementReduit: true });
+  const { boutique } = catalogues;
+  useReveler(page, `${boutique.etat}:${boutique.etat === "recu" ? boutique.donnees.length : 0}`, { memeEnMouvementReduit: true });
   useCompteurs(chiffres);
   useParallaxe(disque);
   useAimants(page);
@@ -987,7 +1031,10 @@ export function Accueil() {
                         {tarif.etat === "connu" ? (
                           <b>{tarif.texte}</b>
                         ) : (
-                          <span className="acc-marche-sans-prix">
+                          <span
+                            className="acc-marche-sans-prix"
+                            {...ecrit(`livrable_type_${marche.type}`, tarif.etat)}
+                          >
                             {TARIFS[tarif.etat]}
                           </span>
                         )}
@@ -1128,7 +1175,11 @@ export function Accueil() {
                     )}
                     <small>{offre.surtitre}</small>
                     <h3>{affichage.titre}</h3>
-                    <Montant tarif={affichage.tarif} mention={affichage.mention} />
+                    <Montant
+                      tarif={affichage.tarif}
+                      mention={affichage.mention}
+                      cle={cleDeLOffre(offre)}
+                    />
                     <p>{offre.corps}</p>
                     {affichage.points.length > 0 && (
                       <ul>

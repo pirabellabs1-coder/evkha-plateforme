@@ -90,6 +90,7 @@ import {
 } from "./contenuPartenaires";
 import { ID_DU_CONTENU, LIENS, TARIFS } from "./contenuSite";
 import { chargerFormules, euros, type FormulePublique } from "./donnees";
+import { formulesEcrites } from "./catalogueEcrit";
 import { EnTeteSite } from "./EnTeteSite";
 import { Bouton, BoutonPause } from "./PiecesSite";
 import { PiedSite } from "./PiedSite";
@@ -99,6 +100,7 @@ import {
   lisible,
   tarifDe,
   useAimants,
+  ecrit,
   useChargement,
   useMenu,
   usePause,
@@ -313,7 +315,11 @@ function Formule({ formule, rang }: { formule: FormulePublique; rang: number }) 
  *  manque : attente, panne, ou aucune formule à vendre. */
 function CoutParLivrable({ tarif }: { tarif: Tarif }) {
   if (tarif.etat !== "connu") {
-    return <p className="pro-demo-absent">{TARIFS[tarif.etat]}</p>;
+    return (
+      <p className="pro-demo-absent" {...ecrit("formules_cout", tarif.etat)}>
+        {TARIFS[tarif.etat]}
+      </p>
+    );
   }
   return (
     <>
@@ -324,7 +330,7 @@ function CoutParLivrable({ tarif }: { tarif: Tarif }) {
 }
 
 export function Partenaires() {
-  const chargement = useChargement(chargerFormules);
+  const chargement = useChargement(chargerFormules, formulesEcrites);
   const menu = useMenu();
   const { fige, basculer: basculerLaPause } = usePause();
   const page = useRef<HTMLDivElement>(null);
@@ -333,7 +339,8 @@ export function Partenaires() {
   // doivent être observées à leur tour. L'option : sur cette page comme sur
   // l'accueil, le mouvement réduit garde la révélation (en fondu seul, voir
   // `Site.css`) au lieu de tout afficher d'emblée.
-  useReveler(page, chargement.etat, { memeEnMouvementReduit: true });
+  const nombre = chargement.etat === "recu" ? chargement.donnees.length : 0;
+  useReveler(page, `${chargement.etat}:${nombre}`, { memeEnMouvementReduit: true });
   useAimants(page);
   useTitreDePage(TITRE_DE_LA_PAGE_PRO, DESCRIPTION_DE_LA_PAGE_PRO);
   // Les questions de la page, déclarées telles qu'elle les affiche.
@@ -500,7 +507,7 @@ export function Partenaires() {
 
             {chargement.etat === "attente" && (
               <>
-                <p className="pro-attente" role="status">
+                <p className="pro-attente" role="status" {...ecrit("formules_liste")}>
                   {FORMULES_PRO.attente}
                 </p>
                 {/* La forme des cartes, sans un seul chiffre. Immobile. */}

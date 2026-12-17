@@ -146,7 +146,7 @@ describe("(d) la chaîne qui sert les pages pré-rendues est entière", () => {
     expect(nginx).toMatch(/location \/ \{[^}]*try_files \$uri \$uri\.html =404;/);
     // L'accueil a son fichier : `index.html` reste la coquille de l'application.
     expect(script).toContain('"accueil.html"');
-    expect(nginx).toMatch(/location = \/ \{\s*try_files \/accueil\.html \/index\.html;/);
+    expect(nginx).toMatch(/location = \/ \{[^}]*try_files \/accueil\.html \/index\.html;/);
     // Jamais de test de répertoire : il masquait `/partenaires` (403).
     expect(nginx).not.toMatch(/try_files[^;]*\$uri\/[\s;]/);
     // `robots.txt`, `sitemap.xml`, `llms.txt` : écrits par le script.

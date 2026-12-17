@@ -53,7 +53,6 @@
  * nommées : le lot de la refonte ne comporte pas de fichier de contenu.
  */
 import {
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -71,6 +70,7 @@ import {
   type AvisALaUne,
   type ProduitResume,
 } from "./catalogue";
+import { boutiqueEcrite } from "./catalogueEcrit";
 import { CONTACT_EMAIL } from "./contenu";
 import { ID_DU_CONTENU, LIENS } from "./contenuSite";
 import { EnTeteSite } from "./EnTeteSite";
@@ -78,7 +78,9 @@ import { Bouton } from "./PiecesSite";
 import { PiedSite } from "./PiedSite";
 import { useReveler } from "./reveler";
 import {
+  ecrit,
   useAimants,
+  useChargement,
   useMenu,
   useQuestionsStructurees,
   useTitreDePage,
@@ -451,11 +453,13 @@ function AvisALaUneCarte({ avis, rang }: { avis: AvisALaUne; rang: number }) {
 // ── La page ─────────────────────────────────────────────────────────────────
 
 export function Boutique() {
-  const [produits, setProduits] = useState<ProduitResume[] | null>(null);
-  const [themes, setThemes] = useState<string[]>([]);
-  const [avis, setAvis] = useState<AvisALaUne[]>([]);
+  const catalogue = useChargement(chargerCatalogue, boutiqueEcrite);
+  const recu = catalogue.etat === "recu" ? catalogue.donnees : null;
+  const produits: ProduitResume[] | null = recu?.produits ?? null;
+  const themes = recu?.themes ?? [];
+  const avis = recu?.avis ?? [];
   const [theme, setTheme] = useState("");
-  const [erreur, setErreur] = useState("");
+  const erreur = catalogue.etat === "panne" ? CATALOGUE.panne : "";
   const page = useRef<HTMLDivElement>(null);
 
   // Le catalogue et les avis arrivent après le premier rendu, et le filtre
@@ -468,23 +472,6 @@ export function Boutique() {
   useTitreDePage(TITRE_DE_LA_PAGE, DESCRIPTION_DE_LA_PAGE);
   // Les questions de la page, déclarées telles qu'elle les affiche.
   useQuestionsStructurees(page);
-
-  useEffect(() => {
-    let vivant = true;
-    chargerCatalogue()
-      .then((donnees) => {
-        if (!vivant) return;
-        setProduits(donnees.produits);
-        setThemes(donnees.themes);
-        setAvis(donnees.avis ?? []);
-      })
-      .catch(() => {
-        if (vivant) setErreur(CATALOGUE.panne);
-      });
-    return () => {
-      vivant = false;
-    };
-  }, []);
 
   // Le filtre s'applique à l'affichage, pas au serveur : le catalogue tient en
   // quelques dizaines d'entrées, et un aller-retour par clic rendrait le
@@ -634,7 +621,7 @@ export function Boutique() {
           </div>
 
           {produits === null && !erreur && (
-            <p className="bou-attente" role="status">
+            <p className="bou-attente" role="status" {...ecrit("boutique_liste")}>
               {CATALOGUE.attente}
             </p>
           )}

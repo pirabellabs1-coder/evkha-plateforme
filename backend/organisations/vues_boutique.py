@@ -135,8 +135,7 @@ def _en_ligne() -> Any:
 AVIS_A_LA_UNE = 3
 
 
-@require_GET
-def catalogue(request: HttpRequest) -> HttpResponse:
+def catalogue_en_vente() -> dict[str, Any]:
     """La grille de la boutique, ses themes, et quelques avis.
 
     Les avis remontent ICI et pas seulement sur les fiches : le visiteur qui
@@ -189,11 +188,16 @@ def catalogue(request: HttpRequest) -> HttpResponse:
         )[:AVIS_A_LA_UNE]
     ]
 
-    return JsonResponse({
+    return {
         "produits": [_resume(p) for p in produits],
         "themes": themes,
         "avis": a_la_une,
-    })
+    }
+
+
+@require_GET
+def catalogue(request: HttpRequest) -> HttpResponse:
+    return JsonResponse(catalogue_en_vente())
 
 
 def etudes_proches(produit: ProduitBoutique) -> list[ProduitBoutique]:

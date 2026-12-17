@@ -19,9 +19,11 @@
  * VRAIES pages (`creerRouteur`) : ce que le robot reçoit est ce que le
  * visiteur voit, pas une seconde version à tenir d'accord (règle 5).
  *
- * Le serveur n'est PAS interrogé : les prix restent lus à l'affichage. Une
- * page pré-rendue porte, à leur place, la phrase d'attente du socle
- * (`contenuSite.TARIFS.attente`) — jamais un montant figé à la construction.
+ * Le serveur n'est PAS interrogé : un montant figé à la construction serait
+ * faux au premier changement de tarif. Chaque emplacement de prix porte une
+ * COMMANDE que nginx exécute en envoyant la page : il y inscrit le prix lu en
+ * base (`organisations.prix_ecrits`), ou laisse la phrase d'attente du socle
+ * (`contenuSite.TARIFS.attente`) si le serveur ne répond pas.
  *
  * Ce fichier n'est importé par aucune page : il n'entre pas dans ce que le
  * navigateur télécharge.
@@ -33,7 +35,7 @@ import { RouterProvider } from "@tanstack/react-router";
 
 import { creerRouteur } from "./router";
 
-export { ORIGINE_DU_SITE } from "./public/contenuSite";
+export { ORIGINE_DU_SITE, TARIFS } from "./public/contenuSite";
 export {
   INTERDIT_AUX_ROBOTS,
   PAGES_DU_PLAN,

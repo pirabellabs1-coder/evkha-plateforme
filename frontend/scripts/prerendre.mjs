@@ -92,14 +92,24 @@ for (const nom of ["addEventListener", "removeEventListener", "dispatchEvent"]) 
 
 // Le serveur ne répond pas : une promesse qui ne se résout jamais laisse
 // chaque page dans son état d'ATTENTE — ni prix figé, ni message de panne
-// écrit en dur dans le HTML.
-const muet = () => new Promise(() => undefined);
+// écrit en dur dans le HTML. On retient seulement les catalogues que la page
+// DEMANDE : ce sont ceux que le serveur inscrira en l'envoyant (voir
+// `inscrireLesPrix`). Aucune liste « page → catalogues » n'est donc à tenir.
+const CATALOGUES = ["livrables", "formules", "boutique", "formations"];
+let demandes = new Set();
+const muet = (cible) => {
+  const chemin = new URL(String(cible?.url ?? cible), "https://prerendu.invalid/").pathname;
+  const nom = /^\/api\/public\/([a-z-]+)\/$/.exec(chemin)?.[1];
+  if (CATALOGUES.includes(nom)) demandes.add(nom);
+  return new Promise(() => undefined);
+};
 globalThis.fetch = muet;
 fenetre.fetch = muet;
 fenetre.scrollTo = () => undefined;
 
 const prerendu = await import(pathToFileURL(ENTREE).href);
-const { INTERDIT_AUX_ROBOTS, ORIGINE_DU_SITE, PAGES_DU_PLAN, RUBRIQUES, monter } = prerendu;
+const { INTERDIT_AUX_ROBOTS, ORIGINE_DU_SITE, PAGES_DU_PLAN, RUBRIQUES, TARIFS, monter } =
+  prerendu;
 
 // ── Les feuilles de style et le morceau d'une page ──────────────────────────
 
@@ -120,6 +130,59 @@ function fichiersDuModule(source) {
   if (!entree) echec(`« ${source} » n'est pas dans le manifeste de Vite — le chemin a changé ?`);
   visiter(source);
   return { script: entree.file, css: [...css] };
+}
+
+// ── Les prix, inscrits par le serveur à l'envoi ─────────────────────────────
+//
+// nginx assemble la page en l'envoyant (« SSI », `nginx.conf`). Il demande les
+// prix à `organisations.prix_ecrits`, qui pose une variable par emplacement,
+// et chaque emplacement marqué `data-ecrit` (`site.ecrit`) écrit la sienne.
+//
+// Trois issues, comme dans l'application : le prix ; l'offre n'est pas en
+// vente (`lu_<catalogue>`, posée dès que le serveur a répondu) ; le serveur
+// n'a pas répondu, et la phrase d'attente reste.
+
+/** Le catalogue d'un emplacement, lu dans son nom : `livrable_…` et
+ *  `livrables_…` viennent tous deux de `livrables`. */
+function catalogueDe(nom) {
+  const tete = nom.split("_")[0];
+  return CATALOGUES.find((c) => c === tete || c === `${tete}s`);
+}
+
+function inscrireLesPrix(page, conteneur, document) {
+  const inscrits = new Set();
+  for (const element of conteneur.querySelectorAll("[data-ecrit]")) {
+    // La même conversion que `prix_ecrits._nom` : nginx n'admet ni tiret ni
+    // majuscule dans le nom d'une condition.
+    const nom = element.getAttribute("data-ecrit").toLowerCase().replace(/[^a-z0-9_]/g, "_");
+    const catalogue = catalogueDe(nom);
+    if (!catalogue || !demandes.has(catalogue)) {
+      echec(`${page.chemin} : l'emplacement « ${nom} » n'appartient à aucun catalogue que la page demande`);
+    }
+    const attente = element.textContent;
+    const commande = (texte) => document.createComment(`# ${texte} `);
+    element.replaceChildren(
+      commande(`if expr="$${nom}"`),
+      commande(`echo var="${nom}"`),
+      commande(`elif expr="$lu_${catalogue}"`),
+      commande(`echo var="lu_${catalogue}"`),
+      commande("else"),
+      attente,
+      commande("endif"),
+    );
+    element.removeAttribute("data-ecrit");
+    inscrits.add(element);
+  }
+  // Une phrase d'attente que rien ne remplacera : un prix ajouté sans son
+  // emplacement. C'est le défaut du 17/12/2026, et il ne doit pas revenir.
+  for (const element of conteneur.querySelectorAll("*")) {
+    if (inscrits.has(element)) continue;
+    for (const noeud of element.childNodes) {
+      if (noeud.nodeType === 3 && noeud.data.includes(TARIFS.attente)) {
+        echec(`${page.chemin} : « ${TARIFS.attente} » sans data-ecrit — ce prix ne serait jamais écrit`);
+      }
+    }
+  }
 }
 
 // ── Rendre une page ─────────────────────────────────────────────────────────
@@ -161,6 +224,7 @@ async function rendre(page) {
   const gabarit = new Map(Array.from(document.head.children, (balise) => [balise, valeurDe(balise)]));
 
   const conteneur = document.getElementById("root");
+  demandes = new Set();
   const demonter = monter(conteneur);
 
   // La page est là quand elle a posé son titre, son adresse canonique et son
@@ -225,6 +289,16 @@ async function rendre(page) {
     precharge.rel = "modulepreload";
     precharge.href = `/${script}`;
     ajouts.push(precharge);
+  }
+  inscrireLesPrix(page, conteneur, document);
+  if (demandes.size > 0) {
+    // `wait="yes"` : les variables doivent être posées avant la suite de la
+    // page. La réponse porte aussi le bloc JSON de `catalogueEcrit.ts`.
+    ajouts.push(
+      document.createComment(
+        `# include virtual="/_prix-ecrits?c=${[...demandes].sort().join(",")}" wait="yes" `,
+      ),
+    );
   }
   document.head.append(...ajouts);
   // Le signe que la page est pré-rendue : `main.tsx` le lit pour ne pas

@@ -1661,7 +1661,7 @@ describe("les pages des formations", () => {
     expect(page.length).toBeGreaterThan(5000);
     expect(page.match(new RegExp(MONTANT_ECRIT.source, "gi")) ?? []).toEqual([]);
     expect(page.match(ANCIENS_PRIX) ?? []).toEqual([]);
-    expect(page).toMatch(/useChargement\(chargerFormations\)/);
+    expect(page).toMatch(/useChargement\(chargerFormations, formationsEcrites\)/);
     expect(page).toMatch(/prixDeLaFormation\(/);
   });
 

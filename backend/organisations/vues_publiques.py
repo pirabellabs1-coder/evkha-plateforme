@@ -47,8 +47,7 @@ INSCRIPTIONS_PAR_HEURE = limitation.Plafond(
 )
 
 
-@require_GET
-def formules_publiques(request: HttpRequest) -> HttpResponse:
+def catalogue_des_formules() -> list[dict[str, Any]]:
     """Catalogue des formules, pour la page partenaires.
 
     Même source que `vues_espace.formules` : la table. La page publique et
@@ -60,26 +59,29 @@ def formules_publiques(request: HttpRequest) -> HttpResponse:
     troisième valeur susceptible de contredire les deux autres.
     """
     formules = Formule.objects.filter(active=True).order_by("rang", "prix_mensuel_cents")
-    return JsonResponse({
-        "formules": [
-            {
-                "code": f.code,
-                "libelle": f.libelle,
-                "credits_par_echeance": f.credits_par_echeance,
-                "prix_mensuel_cents": f.prix_mensuel_cents,
-                "prix_credit_supplementaire_cents": f.prix_credit_supplementaire_cents,
-                "cout_par_livrable_cents": (
-                    round(f.prix_mensuel_cents / f.credits_par_echeance)
-                    if f.credits_par_echeance
-                    else 0
-                ),
-                "devise": f.devise,
-                "avantages": list(f.avantages or []),
-                "mise_en_avant": f.mise_en_avant,
-            }
-            for f in formules
-        ],
-    })
+    return [
+        {
+            "code": f.code,
+            "libelle": f.libelle,
+            "credits_par_echeance": f.credits_par_echeance,
+            "prix_mensuel_cents": f.prix_mensuel_cents,
+            "prix_credit_supplementaire_cents": f.prix_credit_supplementaire_cents,
+            "cout_par_livrable_cents": (
+                round(f.prix_mensuel_cents / f.credits_par_echeance)
+                if f.credits_par_echeance
+                else 0
+            ),
+            "devise": f.devise,
+            "avantages": list(f.avantages or []),
+            "mise_en_avant": f.mise_en_avant,
+        }
+        for f in formules
+    ]
+
+
+@require_GET
+def formules_publiques(request: HttpRequest) -> HttpResponse:
+    return JsonResponse({"formules": catalogue_des_formules()})
 
 
 def _refus(message: str, code: str, statut: int = 400) -> HttpResponse:
@@ -100,8 +102,7 @@ def _refus(message: str, code: str, statut: int = 400) -> HttpResponse:
 PAIEMENTS_PAR_HEURE = limitation.Plafond("achat", maximum=20, fenetre_s=3600)
 
 
-@require_GET
-def livrables_publics(request: HttpRequest) -> HttpResponse:
+def catalogue_des_livrables() -> list[dict[str, Any]]:
     """Les livrables achetables à l'unité, avec leur tarif.
 
     Même principe que `formules_publiques` : le prix vient de la table, jamais
@@ -131,17 +132,20 @@ def livrables_publics(request: HttpRequest) -> HttpResponse:
         .exclude(deliverable_type="")
         .order_by("prix_unitaire_cents")
     )
-    return JsonResponse({
-        "livrables": [
-            {
-                "slug": o.slug,
-                "libelle": o.name,
-                "type": o.deliverable_type,
-                "prix_cents": o.prix_unitaire_cents,
-            }
-            for o in offres
-        ],
-    })
+    return [
+        {
+            "slug": o.slug,
+            "libelle": o.name,
+            "type": o.deliverable_type,
+            "prix_cents": o.prix_unitaire_cents,
+        }
+        for o in offres
+    ]
+
+
+@require_GET
+def livrables_publics(request: HttpRequest) -> HttpResponse:
+    return JsonResponse({"livrables": catalogue_des_livrables()})
 
 
 @csrf_exempt

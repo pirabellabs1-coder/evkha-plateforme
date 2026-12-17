@@ -111,12 +111,14 @@ def _fiche(formation: Formation) -> dict[str, Any]:
     }
 
 
+def catalogue_en_ligne() -> list[dict[str, Any]]:
+    """Les formations en ligne, avec leur prix et leur programme."""
+    return [_fiche(formation) for formation in regles.publiees()]
+
+
 @require_GET
 def catalogue(request: HttpRequest) -> HttpResponse:
-    """Les formations en ligne, avec leur prix et leur programme."""
-    return JsonResponse(
-        {"formations": [_fiche(formation) for formation in regles.publiees()]}
-    )
+    return JsonResponse({"formations": catalogue_en_ligne()})
 
 
 def _adresse_saisie(brut: object) -> str:
