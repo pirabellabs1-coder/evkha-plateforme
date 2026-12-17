@@ -19,8 +19,9 @@ from __future__ import annotations
 
 import io
 import math
+import re
 import textwrap
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -589,8 +590,10 @@ def anneau(
 _ENTONNOIR_LARGEUR_MAX = 1.0
 _ENTONNOIR_LARGEUR_MIN = 0.34
 
-#: Épaisseur d'une marche, en pixels : celle de son TEXTE, plus une marge. Elle
-#: ne dépend pas du nombre de marches. La hauteur de l'image était fixée à trois
+#: Épaisseur d'une marche, en pixels : celle de SON texte, plus une marge. Elle
+#: ne dépend ni du nombre de marches, ni du libellé des autres : calculée sur le
+#: plus long, elle rendait leur pavé aux marches d'une ligne dès qu'une voisine
+#: en comptait cinq. La hauteur de l'image était fixée à trois
 #: marches au moins, et deux marches se partageaient la place de trois : un
 #: marché accessible face à un marché visé sortait en pavé sombre de 220 pixels
 #: sur toute la largeur — le reproche qu'Evangéline faisait aux barres (« des
@@ -598,6 +601,8 @@ _ENTONNOIR_LARGEUR_MIN = 0.34
 _ENTONNOIR_LIGNE_PX = 38
 _ENTONNOIR_MARGE_PX = 42
 _ENTONNOIR_ECART_PX = 16
+#: Ce qui sépare le texte du bord de la marche, de chaque côté.
+_ENTONNOIR_BORD_PX = 28
 
 
 def _hauteur_du_titre_px() -> int:
@@ -605,6 +610,47 @@ def _hauteur_du_titre_px() -> int:
     if not _titre_courant:
         return 0
     return 50 + 50 * len(textwrap.wrap(_titre_courant, _TITRE_LARGEUR))
+
+
+def _plier_a_la_largeur(
+    texte: str, largeur_px: float, mesurer: Callable[[str], float]
+) -> list[str]:
+    """Les lignes de `texte`, dont aucune ne dépasse `largeur_px` une fois DESSINÉE.
+
+    Compter des signes ne suffit pas : trente-quatre « i » et trente-quatre
+    « M » n'ont pas la même largeur, et la dernière marche est trois fois plus
+    étroite que la première. Un mot plus long que la marche se coupe d'abord
+    après ses traits d'union, sinon où il faut : un mot coupé se lit, un mot qui
+    sort de la marche se perd sur le fond.
+
+    Seules les espaces ordinaires se coupent. Les insécables d'un montant
+    (« 1 234 567 € ») tiennent leurs chiffres ensemble.
+    """
+    lignes: list[str] = []
+    courante = ""
+    for mot in [m for m in re.split(r"[ \n]+", texte) if m]:
+        essai = f"{courante} {mot}" if courante else mot
+        if mesurer(essai) <= largeur_px:
+            courante = essai
+            continue
+        if courante:
+            lignes.append(courante)
+            courante = ""
+        for morceau in re.findall(r"[^-]+-*|-+", mot):
+            if mesurer(courante + morceau) <= largeur_px:
+                courante += morceau
+                continue
+            if courante:
+                lignes.append(courante)
+                courante = ""
+            for signe in morceau:
+                if courante and mesurer(courante + signe) > largeur_px:
+                    lignes.append(courante)
+                    courante = ""
+                courante += signe
+    if courante:
+        lignes.append(courante)
+    return lignes
 
 
 def entonnoir(
@@ -636,19 +682,69 @@ def entonnoir(
     diagramme en barres — ce que la largeur proportionnelle, elle, laissait
     croire.
     """
-    lignes = max((nom.count("\n") + 1 for nom, _valeur in etapes), default=1)
-    marche_px = lignes * _ENTONNOIR_LIGNE_PX + _ENTONNOIR_MARGE_PX
-    pas_px = marche_px + _ENTONNOIR_ECART_PX
-    hauteur_px = max(len(etapes), 1) * pas_px + _hauteur_du_titre_px()
-    figure, axes = _figure(palette, hauteur_ratio=hauteur_px / LARGEUR_PX)
-    couleurs = _couleurs(palette, len(etapes))
+    figure, axes = _figure(palette)
+    # Une étiquette hors champ, pour mesurer le texte avec la police et la
+    # graisse RÉELLES de la figure : celles du serveur ne sont pas celles du
+    # poste de développement.
+    # `parse_math=False` : deux `$` dans une étiquette (un marché en dollars)
+    # passeraient en notation mathématique, et disparaîtraient.
+    etalon = axes.text(0, 0, "", fontsize=10, fontweight="bold", parse_math=False)
+
+    def mesurer(texte: str) -> float:
+        etalon.set_text(texte)
+        return float(etalon.get_window_extent().width)
+
+    marches: list[tuple[float, list[str]]] = []
     dernier = max(len(etapes) - 1, 1)
     for index, (nom, valeur) in enumerate(etapes):
         largeur = _ENTONNOIR_LARGEUR_MAX - (
             (_ENTONNOIR_LARGEUR_MAX - _ENTONNOIR_LARGEUR_MIN) * index / dernier
         )
+        # `valeurs_affichees` porte chaque montant a SON echelle — « 600 k€ »
+        # plutot que « 0,0006 Md€ ». Un entonnoir n'a pas d'axe commun : rien
+        # n'oblige ses marches a partager une unite.
+        montant = (
+            valeurs_affichees[index]
+            if valeurs_affichees is not None and index < len(valeurs_affichees)
+            else f"{_fmt(valeur)}{unite}"
+        )
+        # Le montant se lit d'un bloc, avec son point médian : ses espaces
+        # deviennent insécables. Il passe à la ligne entier, sauf s'il est à
+        # lui seul plus large que la marche.
+        insecable = chr(0xA0)
+        valeur_ecrite = f"·{insecable}{insecable}{montant}".replace(" ", insecable)
+        lignes = _plier_a_la_largeur(
+            f"{nom}{insecable} {valeur_ecrite}" if nom.strip() else valeur_ecrite,
+            largeur * LARGEUR_PX - 2 * _ENTONNOIR_BORD_PX,
+            mesurer,
+        )
+        # Seul sur sa ligne, le montant n'a plus rien à séparer.
+        marches.append((
+            largeur,
+            [ligne.removeprefix("·").strip() for ligne in lignes],
+        ))
+    etalon.remove()
+
+    hauteurs = [
+        max(len(lignes), 1) * _ENTONNOIR_LIGNE_PX + _ENTONNOIR_MARGE_PX
+        for _largeur, lignes in marches
+    ]
+    # L'axe vertical compte en PIXELS : chaque marche y prend sa hauteur.
+    corps_px = sum(h + _ENTONNOIR_ECART_PX for h in hauteurs) or (
+        _ENTONNOIR_LIGNE_PX + _ENTONNOIR_MARGE_PX
+    )
+    figure.set_size_inches(
+        LARGEUR_PX / DPI, (corps_px + _hauteur_du_titre_px()) / DPI
+    )
+
+    couleurs = _couleurs(palette, len(etapes))
+    haut = _ENTONNOIR_ECART_PX / 2
+    for index, ((largeur, lignes), hauteur) in enumerate(
+        zip(marches, hauteurs, strict=True)
+    ):
+        milieu = haut + hauteur / 2
         axes.barh(
-            index, largeur, left=(1 - largeur) / 2, height=marche_px / pas_px,
+            milieu, largeur, left=(1 - largeur) / 2, height=hauteur,
             color=couleurs[index],
         )
         # La couleur du texte se déduit du FOND RÉEL de la marche, jamais de
@@ -658,23 +754,16 @@ def entonnoir(
         # début, et sa dernière marche portait du texte noir sur fond noir.
         # Mesuré sur le livrable réel `4b827759` : la marche « Marché
         # atteignable par Joalie » était invisible.
-        couleur_texte = texte_lisible_sur(couleurs[index])
-        # `valeurs_affichees` porte chaque montant a SON echelle — « 600 k€ »
-        # plutot que « 0,0006 Md€ ». Un entonnoir n'a pas d'axe commun : rien
-        # n'oblige ses marches a partager une unite.
-        montant = (
-            valeurs_affichees[index]
-            if valeurs_affichees is not None and index < len(valeurs_affichees)
-            else f"{_fmt(valeur)}{unite}"
-        )
         axes.text(
-            0.5, index, f"{nom}  ·  {montant}", ha="center", va="center",
-            fontsize=10, color=couleur_texte, fontweight="bold",
+            0.5, milieu, "\n".join(lignes), ha="center", va="center",
+            fontsize=10, color=texte_lisible_sur(couleurs[index]), fontweight="bold",
+            parse_math=False,
         )
+        haut += hauteur + _ENTONNOIR_ECART_PX
     axes.set_xlim(0, 1)
     # De la première marche en haut à la dernière en bas, sans la marge que
     # matplotlib ajoute d'office.
-    axes.set_ylim(max(len(etapes), 1) - 0.5, -0.5)
+    axes.set_ylim(corps_px, 0)
     axes.set_xticks([])
     axes.set_yticks([])
     return _exporter(figure, palette)

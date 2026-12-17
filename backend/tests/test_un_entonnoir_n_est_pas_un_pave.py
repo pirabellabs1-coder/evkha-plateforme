@@ -118,3 +118,101 @@ def test_contre_epreuve_la_derniere_marche_garde_sa_largeur() -> None:
     largeur = int((np.abs(ligne - image[1, 1]).sum(axis=1) > 12).sum())
 
     assert largeur >= 0.3 * LARGEUR_PX
+
+
+# ── Une marche ne paie pas le libellé de sa voisine (relecture du 17/12/2026) ─
+
+
+def _image_de(etapes: list[tuple[str, str]]) -> Any:
+    png = rendre(
+        _palette(), "entonnoir",
+        {
+            "etapes": [(nom, 10.0 ** (len(etapes) - k)) for k, (nom, _) in enumerate(etapes)],
+            "valeurs_affichees": [montant for _, montant in etapes],
+        },
+    )
+    return np.round(mpimg.imread(io.BytesIO(png))[..., :3] * 255).astype(int)
+
+
+def test_un_long_libelle_n_epaissit_que_sa_marche() -> None:
+    """Deux marches d'une ligne passaient de 87 à 314 pixels quand la troisième
+    en comptait sept."""
+    long = "\n".join(["Part que le porteur du projet peut"] * 7)
+    image = _image_de([("Marché national", "4 Md€"), ("Accessible", "90 M€"), (long, "1 M€")])
+    marches = _marches(image)
+    epaisseurs = [fin - debut for debut, fin in marches]
+
+    assert max(epaisseurs[:2]) <= 110, epaisseurs
+    assert epaisseurs[-1] > 2 * epaisseurs[0], epaisseurs
+
+
+@pytest.mark.parametrize(
+    ("nom", "montant"),
+    [
+        ("Accompagnement-socioprofessionnel-personnalisé-intergénérationnel", "1 234,57 Md€"),
+        ("Anticonstitutionnellementanticonstitutionnellementanticonstitutionnellement", "9 M€"),
+        ("MMMMMMMMMMM MMMMMMMMMMMMMMMM MMMMM", "1 234 567 clients"),
+        ("Marché atteignable par le projet", "1 234 567 890 clients par an"),
+    ],
+)
+def test_le_texte_reste_dans_la_derniere_marche(nom: str, montant: str) -> None:
+    """Le montant s'ajoutait à la dernière ligne sans être compté : le texte
+    sortait de la marche la plus étroite, sur le fond de la page."""
+    image = _image_de([("Marché national", "4 Md€"), ("Accessible", "90 M€"), (nom, montant)])
+    fond = image[1, 1]
+    # Les deux dernières bandes de l'image : tout ce qui n'est pas le fond,
+    # hors de la marche, est de l'encre qui déborde. La marche est un bloc
+    # plein : sa largeur se lit sur sa première ligne de pixels.
+    pleine = np.abs(image - fond).sum(axis=2) > 12
+    derniere_ligne = np.flatnonzero(pleine.any(axis=1))[-1]
+    bloc = np.flatnonzero(pleine[derniere_ligne - 3])
+    gauche, droite = bloc[0], bloc[-1]
+    haut = derniere_ligne
+    while haut > 0 and pleine[haut, gauche + 4]:
+        haut -= 1
+    marche = pleine[haut + 2 : derniere_ligne - 1]
+
+    assert droite - gauche < 0.4 * LARGEUR_PX, "ce n'est pas la dernière marche"
+    assert not marche[:, : gauche - 1].any(), "le texte déborde à gauche"
+    assert not marche[:, droite + 2 :].any(), "le texte déborde à droite"
+
+
+def test_les_dollars_restent_des_dollars(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Deux `$` ouvrent la notation mathématique : ils disparaissaient."""
+    from matplotlib.axes import Axes
+
+    dessines: list[Any] = []
+    original = Axes.text
+
+    def espion(self: Any, *args: Any, **kwargs: Any) -> Any:
+        dessines.append(original(self, *args, **kwargs))
+        return dessines[-1]
+
+    monkeypatch.setattr(Axes, "text", espion)
+    _image_de([("Marché $ mondial", "4 Md$"), ("", "90 M$")])
+
+    textes = [texte for texte in dessines if "$" in texte.get_text()]
+    assert len(textes) >= 2
+    assert not any(texte.get_parse_math() for texte in textes)
+    # Une marche sans nom ne garde que son montant, sans point médian orphelin.
+    assert dessines[-1].get_text().startswith("90")
+
+
+def test_contre_epreuve_un_montant_ne_se_coupe_pas() -> None:
+    from generation.rendu_word.graphiques import _plier_a_la_largeur
+
+    insecable = chr(0xA0)
+    montant = f"·{insecable}1{insecable}234{insecable}567{insecable}€"
+    lignes = _plier_a_la_largeur(f"Marché atteignable {montant}", 20, lambda t: float(len(t)))
+
+    assert lignes == ["Marché atteignable", montant]
+
+
+def test_contre_epreuve_rien_ne_se_perd_en_pliant() -> None:
+    from generation.rendu_word.graphiques import _plier_a_la_largeur
+
+    texte = "Un mot-composé-vraiment-interminable puis anticonstitutionnellement et la fin"
+    for largeur in (3, 8, 15, 40, 200):
+        lignes = _plier_a_la_largeur(texte, largeur, lambda t: float(len(t)))
+        assert "".join(lignes).replace(" ", "") == texte.replace(" ", "")
+        assert max(map(len, lignes)) <= largeur
