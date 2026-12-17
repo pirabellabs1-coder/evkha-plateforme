@@ -1596,12 +1596,42 @@ def resoudre(
     return resolution
 
 
-#: La seule nature que le moteur met de LUI-MÊME en étages. Des tailles de
-#: marché s'emboîtent par définition (monde ⊃ national ⊃ accessible ⊃ visé) ;
-#: deux effectifs, non — des salariés et des concurrents ne sont pas l'un dans
-#: l'autre. Quand le RÉDACTEUR demande un entonnoir d'effectifs, il en répond ;
-#: ici personne ne l'a demandé.
-_NATURE_MISE_EN_ETAGES = "marche"
+#: Les mesures que le moteur met de LUI-MÊME en étages, dans l'ordre où elles
+#: s'emboîtent. Ce sont des IDENTIFIANTS du référentiel fermé, pas la nature
+#: « marché » : elle couvre aussi les projections, le segment premium mondial et
+#: les productions, qui ne contiennent ni ne sont contenus. La première version
+#: (110fbe5, 15/12/2026) s'en contentait et dessinait le marché de 2025 comme
+#: une part de celui de 2035, et le marché français comme une part de la
+#: production française. Une mesure absente d'ici reste un tableau : quand le
+#: RÉDACTEUR demande un entonnoir, il en répond ; ici personne ne l'a demandé.
+_MARCHES_EMBOITES = (
+    (
+        "marche_mondial_taille", "marche_continental_taille",
+        "marche_national_taille", "marche_regional_taille",
+    ),
+    ("tam", "sam", "som"),
+)
+
+
+def _s_emboitent(donnees: Sequence[DonneeSocle]) -> bool:
+    """Des tailles de marché connues, positives, et rangées comme elles s'emboîtent.
+
+    Trier par valeur suffirait à faire un entonnoir d'un marché national plus
+    grand que le mondial : la figure donnerait une belle forme à une
+    contradiction du socle.
+    """
+    connues = {membre for chaine in _MARCHES_EMBOITES for membre in chaine}
+    if not {donnee.id for donnee in donnees} <= connues:
+        return False
+    harmonise = _harmoniser(donnees)
+    if harmonise is None or min(harmonise[0]) <= 0:
+        return False
+    valeurs = dict(zip((d.id for d in donnees), harmonise[0], strict=True))
+    for chaine in _MARCHES_EMBOITES:
+        presentes = [valeurs[membre] for membre in chaine if membre in valeurs]
+        if presentes != sorted(presentes, reverse=True):
+            return False
+    return True
 
 
 def _en_etages(
@@ -1618,7 +1648,7 @@ def _en_etages(
     (`FORMES_EN_BARRES`).
     """
     donnees, absent = _resoudre_ids(socle, identifiants)
-    if absent or {nature_de(donnee) for donnee in donnees} != {_NATURE_MISE_EN_ETAGES}:
+    if absent or not _s_emboitent(donnees):
         return None
     etages = _scalaires(socle, "entonnoir", identifiants)
     if not etages.retenu or etages.type_graphique != "entonnoir":

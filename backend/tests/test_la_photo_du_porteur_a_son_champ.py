@@ -224,10 +224,55 @@ def test_une_photo_deja_jointe_a_un_dossier_ne_lui_est_pas_retiree(
 
     reponse = _commander(monkeypatch, agence, second, photo=photo)
 
-    assert reponse.status_code == 400
-    assert reponse.json()["code"] == "photo_introuvable"
+    assert reponse.status_code == 202
     assert PieceJointe.objects.get(id=photo).commande_id == premier.order_id
     assert portrait_du_porteur(premier).octets is not None
+    assert portrait_du_porteur(second).octets == portrait_du_porteur(premier).octets
+    # Deux fichiers, pas un partagé : supprimer l'un n'emporte pas l'autre.
+    PieceJointe.objects.get(id=photo).delete()
+    assert portrait_du_porteur(second).octets is not None
+
+
+def test_apres_un_demarrage_en_panne_le_nouvel_envoi_passe_avec_sa_photo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """L'écran dit « réessayez » : la photo du premier envoi ne doit pas s'y opposer."""
+    agence = Agence("GramGold", "champ-16@exemple.fr")
+    job = _job(agence)
+    photo = _deposer(agence, _image("JPEG")).json()["id"]
+    corps = json.dumps({"type": "business_plan", "saisie": {}, "photo": photo})
+
+    def en_panne(_job: GenerationJob) -> None:
+        raise ConnectionError("file injoignable")
+
+    monkeypatch.setattr(commandes, "creer_commande", lambda *_a, **_k: job)
+    monkeypatch.setattr(commandes, "signaler_la_file_injoignable", lambda _job: None)
+    monkeypatch.setattr(commandes, "lancer", en_panne)
+    premier = Client().post(
+        "/api/espace/commander/", data=corps,
+        content_type="application/json", headers=agence.entetes,
+    )
+    assert premier.status_code == 503
+
+    second = _commander(monkeypatch, agence, job, photo=photo)
+
+    assert second.status_code == 202
+    assert PieceJointe.objects.filter(categorie=CategorieFichier.PHOTO).count() == 1
+    assert portrait_du_porteur(job).octets is not None
+
+
+def test_une_photo_dont_le_fichier_a_disparu_est_refusee_avant_la_commande(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    agence = Agence("GramGold", "champ-17@exemple.fr")
+    photo = _deposer(agence, _image("JPEG")).json()["id"]
+    piece = PieceJointe.objects.get(id=photo)
+    piece.fichier.storage.delete(piece.fichier.name)
+
+    reponse = _commander(monkeypatch, agence, _job(agence), photo=photo)
+
+    assert reponse.status_code == 400
+    assert reponse.json()["code"] == "photo_introuvable"
 
 
 def test_une_photo_designee_mais_disparue_se_dit_et_ne_se_remplace_pas(

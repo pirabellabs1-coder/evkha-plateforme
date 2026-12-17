@@ -17,6 +17,7 @@ l'autre. Trois conséquences, une seule cause (règle 5) :
 from __future__ import annotations
 
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -296,6 +297,45 @@ def test_contre_epreuve_des_marches_proches_restent_des_barres(forme: str) -> No
 
     assert resolution.type_graphique == forme
     assert not resolution.converti
+
+
+@pytest.mark.parametrize(
+    "mesures",
+    [
+        [("marche_mondial_projection", 580, "MdEUR"), ("marche_national_taille", 6, "MdEUR")],
+        [("marche_mondial_taille", 400, "MdEUR"), ("marche_mondial_projection", 580, "MdEUR"),
+         ("marche_national_taille", 6, "MdEUR")],
+        [("segment_premium_mondial_taille", 32, "MdEUR"), ("marche_national_taille", 1.4, "MdEUR")],
+        [("production_nationale", 30, "MdEUR"), ("marche_national_taille", 1.2, "MdEUR")],
+        [("marche_national_taille", 6, "MdEUR"), ("production_nationale", 0.2, "MdEUR")],
+        [("production_nationale", 6.1, "MdEUR"), ("marche_regional_taille", 80, "MEUR")],
+        # Le socle se contredit : le national dépasse le mondial.
+        [("marche_mondial_taille", 0.2, "MdEUR"), ("marche_national_taille", 6, "MdEUR")],
+        [("tam", 900, "MEUR"), ("som", 0, "MEUR")],
+        [("tam", 900, "MEUR"), ("som", -3, "MEUR")],
+    ],
+)
+def test_des_marches_qui_ne_s_emboitent_pas_ne_font_pas_des_etages(
+    mesures: list[tuple[str, float, str]],
+) -> None:
+    """Relecture de 110fbe5 : la nature « marché » ne dit pas l'emboîtement."""
+    socle = _socle(*(_d(nom, nom.replace("_", " "), valeur, unite)
+                     for nom, valeur, unite in mesures))
+
+    resolution = resoudre(socle, "barres", [nom for nom, _v, _u in mesures])
+
+    assert resolution.type_graphique != "entonnoir", resolution.motif
+
+
+def test_chaque_marche_emboite_existe_dans_un_referentiel() -> None:
+    """Un identifiant renommé ferait retomber la règle en silence."""
+    from generation.rendu_word.donnees_graphiques import _MARCHES_EMBOITES
+    from generation.socle import referentiel
+
+    source = Path(referentiel.__file__).read_text(encoding="utf-8")
+    for chaine in _MARCHES_EMBOITES:
+        for membre in chaine:
+            assert f'"{membre}"' in source, membre
 
 
 def test_contre_epreuve_un_marche_et_un_effectif_ne_font_pas_des_etages() -> None:

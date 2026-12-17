@@ -2715,11 +2715,8 @@ def commander(
         )
     except commandes.CommandeRefuseeError as refus:
         return _refus(str(refus), "commande_refusee", 400)
-    if photo is not None and photo.commande_id is None:
-        # Rattachée à CETTE commande : une abonnée porte plusieurs projets, et
-        # la photo d'un porteur ne doit pas paraître dans le dossier d'un autre.
-        photo.commande_id = job.order_id
-        photo.save(update_fields=["commande", "updated_at"])
+    if photo is not None:
+        _joindre_la_photo(photo, job.order_id)
 
     # Hors de la transaction de création : une tâche consommée avant la
     # validation ne trouverait pas le job en base.
@@ -2779,18 +2776,46 @@ def acces_assistance(
 
 
 def _photo_de(organisation: Organisation, identifiant: str) -> PieceJointe | None:
-    """La photo déposée par CETTE organisation et encore libre, ou `None`.
-
-    Une photo déjà rattachée à une commande n'est pas reprise pour une autre :
-    la déplacer la retirerait du premier dossier, qui la perdrait à son
-    prochain rendu.
-    """
+    """La photo déposée par CETTE organisation, et encore lisible, ou `None`."""
     try:
-        return organisation.pieces_jointes.filter(
-            pk=identifiant, categorie=CategorieFichier.PHOTO, commande__isnull=True,
+        photo = organisation.pieces_jointes.filter(
+            pk=identifiant, categorie=CategorieFichier.PHOTO,
         ).first()
     except (ValueError, ValidationError):
         return None
+    if photo is None or not photo.fichier.storage.exists(photo.fichier.name):
+        return None
+    return photo
+
+
+def _joindre_la_photo(photo: PieceJointe, commande_id: Any) -> None:
+    """Rattache la photo à CETTE commande, sans la retirer à une autre.
+
+    Une abonnée porte plusieurs projets : la photo d'un porteur ne paraît que
+    dans le dossier auquel elle a été jointe. Mais la même référence revient
+    légitimement — démarrage en panne puis nouvel envoi, réponse perdue,
+    commande annulée puis refaite. La refuser contredirait l'écran qui vient de
+    dire « réessayez » ; la déplacer la retirerait du premier dossier. Déjà
+    prise par une AUTRE commande, elle est donc copiée.
+    """
+    if photo.commande_id == commande_id:
+        return
+    if photo.commande_id is None:
+        photo.commande_id = commande_id
+        photo.save(update_fields=["commande", "updated_at"])
+        return
+    with photo.fichier.open("rb") as source:
+        contenu = source.read()
+    copie = PieceJointe(
+        organisation=photo.organisation,
+        commande_id=commande_id,
+        categorie=photo.categorie,
+        nom_original=photo.nom_original,
+        type_mime=photo.type_mime,
+        taille_octets=photo.taille_octets,
+        depose_par=photo.depose_par,
+    )
+    copie.fichier.save(photo.fichier.name.rsplit("/", 1)[-1], ContentFile(contenu), save=True)
 
 
 def _piece_en_dict(piece: PieceJointe) -> dict[str, Any]:
