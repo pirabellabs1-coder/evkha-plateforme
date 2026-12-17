@@ -93,6 +93,16 @@ def refus_si_non_encaisse(session: dict[str, Any]) -> Refus | None:
     Le statut reste 409, celui que ces pages rendaient déjà : seuls le
     message et le code changent.
     """
+    from paiement.achats import est_une_commande_gratuite  # noqa: PLC0415 — cycle
+
+    if est_une_commande_gratuite(session):
+        return Refus(
+            "Votre commande est bien enregistrée, et rien ne vous a été "
+            "débité. Nous l'ouvrons nous-mêmes et revenons vers vous par "
+            "courriel ; pour toute question, écrivez-nous à contact@evkha.fr.",
+            "commande_gratuite",
+            409,
+        )
     if str(session.get("payment_status") or "") != "unpaid":
         return None
     if str(session.get("status") or "") == "complete":

@@ -78,7 +78,7 @@ export function AutresEtudes() {
   return (
     <Carte
       titre="Commander une autre étude"
-      note="Paiement unique, sans abonnement. Le crédit arrive dans votre espace aussitôt."
+      note="Paiement unique, sans abonnement. Le crédit arrive dans votre espace aussitôt. Un code promo se saisit sur la page de paiement."
     >
       {erreur && (
         <Bandeau ton="echec" titre="Paiement impossible">

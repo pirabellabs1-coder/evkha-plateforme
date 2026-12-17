@@ -316,8 +316,39 @@ def _entier_strict(valeur: object) -> int | None:
     return valeur
 
 
+def remise_de_la_session(session: dict[str, Any]) -> int:
+    """La remise appliquée par Stripe à cette session, en centimes.
+
+    Zéro quand Stripe n'en annonce aucune. Une valeur illisible rend zéro
+    aussi, et c'est sans danger : le montant payé ne tombe alors plus sur le
+    prix attendu, et la session est refusée plutôt que livrée au hasard.
+    """
+    details = session.get("total_details")
+    if not isinstance(details, dict):
+        return 0
+    return max(_entier_strict(details.get("amount_discount")) or 0, 0)
+
+
+def est_une_commande_gratuite(session: dict[str, Any]) -> bool:
+    """Un code promo a-t-il ramené cette commande à zéro ?
+
+    Jugé sur les MONTANTS, pas sur `payment_status` : le prestataire ne
+    documente pas la valeur qu'il rend dans ce cas (`paid` ou
+    `no_payment_required`), et une garde posée sur l'une manquerait l'autre.
+    """
+    return (
+        _entier_strict(session.get("amount_total")) == 0
+        and remise_de_la_session(session) > 0
+    )
+
+
 def exiger_ce_qui_a_ete_ouvert(
-    session: dict[str, Any], *, reference: str, prix_cents: int, devise: str
+    session: dict[str, Any],
+    *,
+    reference: str,
+    prix_cents: int,
+    devise: str,
+    remise_admise: bool = False,
 ) -> None:
     """Refuse une session payée qui n'est pas celle que nous avons ouverte.
 
@@ -346,6 +377,14 @@ def exiger_ce_qui_a_ete_ouvert(
 
     Une seule écriture pour la boutique et les formations (règle 5).
 
+    ## Les codes promo (17/12/2026)
+
+    `remise_admise` n'est vrai que pour les achats dont la page de paiement
+    propose le champ (`allow_promotion_codes`, dans `stripe_api`). Le montant
+    attendu est alors le prix MOINS la remise que Stripe déclare : un prix
+    simplement plus bas, sans remise déclarée, reste refusé. Ailleurs, une
+    remise est un écart comme un autre.
+
     **Non couvert ici** : une session réglée dans une autre devise que celle
     du prix (conversion proposée par le prestataire sur sa page) serait
     refusée, et signalée. C'est le comportement voulu tant que personne n'a
@@ -365,6 +404,11 @@ def exiger_ce_qui_a_ete_ouvert(
     else:
         attendu, devise_attendue, origine = int(prix_cents or 0), str(devise or ""), "courant"
     devise_attendue = devise_attendue.upper()[:3]
+
+    remise = remise_de_la_session(session) if remise_admise else 0
+    if remise and attendu > 0:
+        attendu = max(attendu - remise, 0)
+        origine = f"{origine}, remise de {remise} déduite"
 
     paye = _entier_strict(session.get("amount_total"))
     devise_payee = str(session.get("currency") or "").upper()
@@ -400,6 +444,7 @@ def _enregistrer_l_encaissement(
             # le SLUG de l'offre, pour que la ligne dise ce qui a été vendu.
             "formule_code": offre.slug,
             "montant_cents": montant,
+            "remise_cents": remise_de_la_session(session),
             "devise": str(session.get("currency") or "eur").upper()[:3],
             "paye_le": timezone.now(),
             "client_facturation": client_depuis_stripe(session),
@@ -485,6 +530,7 @@ def livrer_l_achat(session: dict[str, Any]) -> Achat:
         # `stripe_api.creer_paiement_de_livrable` ouvre en euros, sans autre
         # choix : une offre n'a pas de devise à elle.
         devise="EUR",
+        remise_admise=True,
     )
 
     email = _texte(session, "customer_details.email", "customer_email").lower()

@@ -891,6 +891,9 @@ class Encaissement(UUIDModel):
     #: comptable.
     formule_code = models.CharField(max_length=64, blank=True)
     montant_cents = models.PositiveIntegerField()
+    #: Code promo déjà DÉDUIT de `montant_cents`. La facture doit dire la
+    #: réduction accordée (art. L441-9 du code de commerce).
+    remise_cents = models.PositiveIntegerField(default=0)
     devise = models.CharField(max_length=3, default="EUR")
     #: Identifiant de la facture chez le prestataire. UNIQUE, et c'est
     #: essentiel : Stripe rejoue ses événements pendant trois jours en cas
@@ -997,7 +1000,11 @@ class TentativePaiement(UUIDModel):
     )
     #: Nombre de crédits pour un achat. Zéro pour une souscription.
     quantite = models.PositiveSmallIntegerField(default=0)
+    #: Le prix du panier à l'ouverture. Il ne bouge plus : c'est à lui que le
+    #: montant payé est comparé (`paiement.achats.exiger_ce_qui_a_ete_ouvert`).
     montant_cents = models.PositiveIntegerField(default=0)
+    #: Le code promo saisi sur la page de paiement, connu une fois payé.
+    remise_cents = models.PositiveIntegerField(default=0)
     devise = models.CharField(max_length=3, default="EUR")
     #: Identifiant de la session Checkout. UNIQUE : le webhook la retrouve par
     #: là, et deux lignes pour une session rendraient l'état ambigu.

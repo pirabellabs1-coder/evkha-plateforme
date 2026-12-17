@@ -146,6 +146,12 @@ def creer_session_de_paiement(
             billing_address_collection="required",
             mode="subscription",
             line_items=[{"price": tarif, "quantity": 1}],
+            # Le champ « code promo » de la page Stripe. Ouvert ici et sur les
+            # études à l'unité, nulle part ailleurs (demande de la cliente du
+            # 17/12/2026 : « sur les études et abonnements »). Le code, son
+            # taux, sa date de fin et sa durée sur un abonnement se règlent
+            # chez Stripe, seule source de ces faits (règle 5).
+            allow_promotion_codes=True,
             client_reference_id=str(organisation.id),
             # `?paiement=ok` n'est PAS une preuve de paiement : c'est le
             # navigateur qui revient, et n'importe qui peut taper cette adresse.
@@ -340,6 +346,10 @@ def creer_paiement_de_livrable(
                 },
                 "quantity": 1,
             }],
+            # Voir `creer_session_de_paiement`. Celui qui ouvre ce champ doit
+            # passer `remise_admise=True` à `achats.exiger_ce_qui_a_ete_ouvert`,
+            # sans quoi l'acheteur paie et n'est pas livré.
+            allow_promotion_codes=True,
             # Stripe rend l'identifiant de session dans l'adresse de retour :
             # c'est lui qui permet a la page d'arrivee de reconnaitre l'achat
             # et d'ouvrir la session, sans attendre le webhook.

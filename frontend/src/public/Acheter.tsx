@@ -284,6 +284,11 @@ export function Acheter() {
               </span>
             </button>
 
+            <p className="ach-aide">
+              Un code promo ? Vous le saisirez sur la page de paiement, avant
+              de régler.
+            </p>
+
             <p className="ach-rassurance">
               Paiement sécurisé par Stripe. EVKHA ne voit jamais votre numéro
               de carte.

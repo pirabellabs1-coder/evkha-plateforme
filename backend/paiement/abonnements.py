@@ -263,10 +263,35 @@ def sur_session_terminee(session: dict[str, Any]) -> str:
     # souscription n'est pas concernée : elle peut légitimement s'ouvrir sans
     # encaissement immédiat, et c'est `invoice.paid` qui la dote.
     achat = str((session.get("metadata") or {}).get("achat") or "")
+    from . import achats  # noqa: PLC0415 — évite un cycle à l'import
+
+    if achat and achats.est_une_commande_gratuite(session):
+        # Un code promo à 100 %, ou une remise fixe plus forte que le prix :
+        # rien n'est encaissé, et rien ne le sera. La plateforme ne livre pas
+        # d'elle-même une étude gratuite — la produire coûte —, elle le dit.
+        # Le panier se ferme quand même : la personne est allée au bout, il
+        # n'y a personne à relancer.
+        _marquer_la_tentative_payee(session)
+        metadonnees = session.get("metadata") or {}
+        _incident(
+            "Commande gratuite à traiter (code promo)",
+            IncidentSeverity.HIGH,
+            session=achats.reference_abregee(session.get("id")),
+            client_stripe=session.get("customer") or "",
+            achat=achat,
+            offre=metadonnees.get("offre_slug") or "",
+            motif=(
+                "Un code promo a ramené cette commande à 0 € : rien n'a été "
+                "encaissé ni livré. La personne est dans Stripe, rubrique des "
+                "commandes gratuites. Pour la servir : ouvrir ou retrouver son "
+                "espace, puis lui offrir un crédit."
+            ),
+        )
+        return "commande gratuite, rien n'est verse"
     if achat and str(session.get("payment_status") or "") != "paid":
         return "paiement en attente de confirmation, rien n'est verse"
 
-    _marquer_la_tentative_payee(str(session.get("id") or ""))
+    _marquer_la_tentative_payee(session)
 
     # Un achat de credits passe par le MEME evenement qu'une souscription. Sans
     # cet aiguillage, il serait traite comme un abonnement : `_identite` ne
@@ -305,7 +330,7 @@ def sur_session_terminee(session: dict[str, Any]) -> str:
     return "abonnement ouvert" if cree else "abonnement deja ouvert"
 
 
-def _marquer_la_tentative_payee(reference: str) -> None:
+def _marquer_la_tentative_payee(session: dict[str, Any]) -> None:
     """Ferme la tentative ouverte a l'entree du paiement.
 
     Sans cela, une souscription reussie resterait affichee comme panier
@@ -315,6 +340,7 @@ def _marquer_la_tentative_payee(reference: str) -> None:
     Ne leve jamais : le versement des credits ne doit pas dependre de la bonne
     tenue d'un tableau de bord.
     """
+    reference = str(session.get("id") or "")
     if not reference:
         return
     try:
@@ -325,8 +351,12 @@ def _marquer_la_tentative_payee(reference: str) -> None:
             TentativePaiement,
         )
 
+        from .achats import remise_de_la_session  # noqa: PLC0415
+
         TentativePaiement.objects.filter(reference_session=reference).update(
-            etat=EtatTentative.PAYEE, payee_le=timezone.now()
+            etat=EtatTentative.PAYEE,
+            payee_le=timezone.now(),
+            remise_cents=remise_de_la_session(session),
         )
     except Exception:  # noqa: BLE001
         from .achats import reference_abregee  # noqa: PLC0415
@@ -613,6 +643,16 @@ def sur_facture_payee(facture: dict[str, Any]) -> str:
     return f"echeance appliquee ({ajoutes} credits)" if ajoutes else "periode deja dotee"
 
 
+def _remise_de_la_facture(facture: dict[str, Any]) -> int:
+    """Les codes promo déduits de cette facture d'abonnement, en centimes."""
+    total = 0
+    for remise in facture.get("total_discount_amounts") or []:
+        montant = remise.get("amount") if isinstance(remise, dict) else None
+        if isinstance(montant, int) and not isinstance(montant, bool) and montant > 0:
+            total += montant
+    return total
+
+
 def _enregistrer_l_encaissement(facture: dict[str, Any], abonnement: Any) -> None:
     """Garde la trace de ce qui est REELLEMENT rentre.
 
@@ -653,6 +693,7 @@ def _enregistrer_l_encaissement(facture: dict[str, Any], abonnement: Any) -> Non
                 "organisation": abonnement.organisation,
                 "formule_code": getattr(abonnement.formule, "code", ""),
                 "montant_cents": montant,
+                "remise_cents": _remise_de_la_facture(facture),
                 "devise": str(facture.get("currency") or "eur").upper()[:3],
                 "reference_abonnement": _abonnement_stripe_de_la_facture(facture),
                 "paye_le": paye_le,

@@ -309,6 +309,8 @@ export function Souscription() {
             « en un clic, sans préavis ni justification » que
             `arreter_l_abonnement` refuse toujours. */}
         <p className="souscription-pied">
+          Un code promo&nbsp;? Vous le saisirez sur la page de paiement, avant
+          de régler.{" "}
           Paiement par carte, traité par Stripe. Nous ne voyons jamais votre
           numéro de carte. {ARRET_EN_UNE_PHRASE} Un mois entamé n'est pas
           remboursé&nbsp;: vous en gardez l'accès et les crédits jusqu'à son

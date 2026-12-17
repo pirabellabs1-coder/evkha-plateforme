@@ -223,6 +223,7 @@ def emettre(encaissement: Encaissement, *, forcer: bool = False) -> Facture:
                 "quantite": 1,
                 "prix_unitaire_ht_cents": ht,
                 "prix_unitaire_ttc_cents": encaissement.montant_cents,
+                "remise_ttc_cents": encaissement.remise_cents,
             }],
             regime_tva=regime,
             taux_tva_pb=taux,
@@ -257,6 +258,19 @@ def _lignes_html(texte: object) -> str:
     return "<br>".join(_texte(x) for x in str(texte or "").splitlines() if x.strip())
 
 
+def _remise_html(ligne: dict[str, Any], devise: str) -> str:
+    """La réduction accordée, sous la désignation ; rien s'il n'y en a pas.
+
+    Une facture émise avant le 17/12/2026 n'a pas cette clé : elle se rend
+    exactement comme avant."""
+    remise = int(ligne.get("remise_ttc_cents") or 0)
+    if remise <= 0:
+        return ""
+    # Pas de « prix avant remise » recalculé par addition : un avoir imputé
+    # par le prestataire sur la même échéance le rendrait faux.
+    return f"<br><small>Remise déduite (code promo) : {_euros(remise, devise)} TTC.</small>"
+
+
 def html_de(facture: Facture) -> str:
     """La facture en HTML imprimable, depuis sa copie figée
     (gabarit : `facturation/modele_facture.html`)."""
@@ -267,7 +281,7 @@ def html_de(facture: Facture) -> str:
     lignes = "".join(
         "<tr><td>{d}</td><td class=n>{q}</td><td class=n>{pu}</td>"
         "<td class=n>{t}&nbsp;%</td><td class=n>{ttc}</td></tr>".format(
-            d=_texte(ligne.get("designation")),
+            d=_texte(ligne.get("designation")) + _remise_html(ligne, devise),
             q=int(ligne.get("quantite", 1)),
             pu=_euros(int(ligne.get("prix_unitaire_ht_cents", facture.total_ht_cents)), devise),
             t=taux,

@@ -174,9 +174,9 @@ def synthese(request: HttpRequest) -> JsonResponse:
             "nature": "contractuel",
             "avertissement": (
                 "Le revenu récurrent est contractuel : la somme des abonnements "
-                "actifs, c'est-à-dire ce qui devrait rentrer. L'encaissé est ce "
-                "que le prestataire a rapporté payé. Un impayé creuse l'écart "
-                "entre les deux."
+                "actifs au tarif du catalogue, codes promo non déduits. "
+                "L'encaissé est ce que le prestataire a rapporté payé. Un "
+                "impayé ou un code promo creuse l'écart entre les deux."
             ),
         },
         "documents": {
@@ -476,7 +476,9 @@ def transactions(request: HttpRequest) -> JsonResponse:
             "objet_libelle": tentative.get_objet_display(),
             "formule": tentative.formule.libelle if tentative.formule else "",
             "quantite": tentative.quantite,
-            "montant_cents": tentative.montant_cents,
+            # Ce qui a été PAYÉ, code promo déduit : le total « encaissés » de
+            # l'écran additionne cette colonne. Nulle tant que rien n'est payé.
+            "montant_cents": max(tentative.montant_cents - tentative.remise_cents, 0),
             "devise": tentative.devise,
             "etat": etat,
             "payee_le": tentative.payee_le.isoformat() if tentative.payee_le else "",
