@@ -789,6 +789,29 @@ def reprise_financable(job: GenerationJob, *, reprises: int = 1) -> bool:
     return budget_restant(job) >= reserve
 
 
+#: Ce qu'une retouche peut coûter : le chapitre relu, quelques phrases rendues.
+MARGE_DE_RETOUCHE = Decimal("0.10")
+#: Le rejeu d'un CHECK sur les chapitres entiers, second essai compris.
+PROVISION_DU_REJEU = Decimal("0.20")
+
+
+def retouche_financable(job: GenerationJob, *, retouches: int) -> bool:
+    """Reste-t-il de quoi retoucher `retouches` chapitres et faire rejuger le bloc ?
+
+    Les chapitres encore à écrire sont réservés à leur coût MOYEN, sans la
+    marge de `reprise_financable` : cette marge couvre une réécriture, qui
+    coûte un chapitre entier. Appliquée à une retouche de quelques centimes,
+    elle l'interdisait sur les dossiers mêmes qui en ont besoin — simulation du
+    18/12/2026 sur neuf études de marché : quatre n'auraient vu passer aucune
+    retouche avant le chapitre 11, pour une réserve qui dépassait à elle seule
+    le plafond du livrable.
+    """
+    a_ecrire = job.chapters.exclude(status=ChapterStatus.DONE).count()
+    moyenne = cout_estime_d_un_chapitre(job) / _MARGE_SUR_LE_CHAPITRE
+    reserve = moyenne * a_ecrire + MARGE_DE_RETOUCHE * max(retouches, 1) + PROVISION_DU_REJEU
+    return budget_restant(job) >= reserve
+
+
 #: Ce que l'écriture des chapitres manquants peut prendre à l'enveloppe. Le
 #: reste demeure à la correction, qui est sa raison d'être : une enveloppe
 #: entièrement passée à écrire rendrait un document complet et jamais relu.

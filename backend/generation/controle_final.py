@@ -102,7 +102,7 @@ MARGE_DE_BUDGET = Decimal("0.30")
 #: commune mesure avec une réécriture. Rejeu `770e44df` (12/12/2026) : la
 #: relecture s'est arrêtée à 0,66 € du plafond, sous le seuil d'une réécriture,
 #: devant trois phrases à corriger.
-MARGE_DE_RETOUCHE = Decimal("0.10")
+from .cost import MARGE_DE_RETOUCHE  # noqa: E402 — une seule source (règle 5)
 
 #: Ce qu'une réécriture laisse toujours au REJEU des blocs qu'elle a touchés.
 #: Le rejeu (un relecteur Sonnet par bloc, quelques centimes) est ce qui ferme

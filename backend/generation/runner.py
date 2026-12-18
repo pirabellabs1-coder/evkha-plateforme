@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from django.utils import timezone
@@ -1330,10 +1331,11 @@ def _generate_chapter(
 # de continuer. On reproduit ce va-et-vient ici sans casser la boucle par
 # chapitre existante : apres chaque _generate_chapter, on evalue si le
 # chapitre courant termine un bloc EM, et dans ce cas on lance le CHECK
-# correspondant. Si le CHECK echoue, on regenere les chapitres du bloc avec
-# la note corrective, puis on relance le CHECK UNE fois. Un echec persistant
-# apres retry ouvre un incident MEDIUM (non bloquant) : le contenu reste
-# livre au client, mais l'admin est informe.
+# correspondant. Si le CHECK echoue, le correcteur cible applique la note
+# phrase par phrase (`_retoucher_le_bloc`) et le CHECK est rejoue ; seuls les
+# chapitres que la note vise et que la retouche n'a pas su corriger sont
+# reecrits, UNE fois. Un echec persistant ouvre un incident que le gate lit :
+# le document est livre, et son verdict reste « bloque ».
 
 # Un seul retry par bloc — deuxieme regeneration + re-CHECK. Au-dela, la
 # probabilite de succes chute rapidement et le cout grimpe. Comme la
@@ -1550,9 +1552,27 @@ def _executer_check_avec_retry(
     # et pas pour celle d'un bloc, qui en réécrit jusqu'à trois. Sans surplus,
     # la note reste un incident ouvert : la relecture finale la lit, et la
     # corrige sur son enveloppe.
+    # LA RETOUCHE D'ABORD, LA RÉÉCRITURE ENSUITE.
+    #
+    # Mesure du 18/12/2026 sur les douze derniers dossiers de production : dix
+    # sont bloqués par une note que personne n'a appliquée. « Supprimer la
+    # répétition de 3,5 % », « 1 ans → 1 an », « 8,2 % n'est pas supérieur à
+    # 9,5 % » : une phrase à chaque fois. La reprise réécrivait pourtant TOUS
+    # les chapitres du bloc avec la note entière, et le relecteur répondait au
+    # tour suivant « le défaut n'a pas été corrigé, seulement reformulé ». Le
+    # correcteur ciblé existait (`retouche`), branché sur la seule relecture
+    # finale — celle qui arrive quand le budget est dépensé.
+    retouche = _retoucher_le_bloc(job, bloc, result, chapitres, client=client)
+    result = retouche.result
+    reponse_illisible = retouche.reponse_illisible
+    if result.est_ok:
+        return
+    numeros_du_bloc = [c.chapter_number for c in chapitres]
+    cibles = [c for c in chapitres if c.chapter_number in retouche.a_reecrire]
+
     from .cost import reprise_financable  # noqa: PLC0415
 
-    if not reprise_financable(job, reprises=len(chapitres)):
+    if cibles and not reprise_financable(job, reprises=len(cibles)):
         _log_incident_check(
             job, bloc, result.note_corrective,
             titre=(
@@ -1568,9 +1588,9 @@ def _executer_check_avec_retry(
         return
 
     retries = 0
-    while retries < _MAX_CHECK_RETRIES and not result.est_ok:
+    while cibles and retries < _MAX_CHECK_RETRIES and not result.est_ok:
         retries += 1
-        for chap in chapitres:
+        for chap in cibles:
             try:
                 regenerate_chapter(
                     job, chap, corrective_note=result.note_corrective, client=client,
@@ -1615,7 +1635,7 @@ def _executer_check_avec_retry(
         # Relire depuis la DB : `regenerate_chapter` a ecrit dans chapter.content.
         chapitres = list(
             job.chapters.filter(
-                chapter_number__in=[c.chapter_number for c in chapitres],
+                chapter_number__in=numeros_du_bloc,
                 status=ChapterStatus.DONE,
             ).order_by("chapter_number")
         )
@@ -1637,9 +1657,119 @@ def _executer_check_avec_retry(
     if not result.est_ok:
         _log_incident_check(
             job, bloc, result.note_corrective,
-            titre=f"CHECK {bloc.check_numero} (bloc {bloc.identifiant}) echoue apres retry",
+            titre=(
+                f"CHECK {bloc.check_numero} (bloc {bloc.identifiant}) "
+                + ("echoue apres retry" if retries else "non resolu par la retouche")
+            ),
             diagnostic=reponse_illisible,
         )
+
+
+#: Tours de retouche avant de passer la main à la réécriture. Le second sert
+#: la note que le relecteur rend après le premier : un défaut levé en découvre
+#: parfois un autre, et il tient lui aussi en une phrase.
+_MAX_RETOUCHES_DE_BLOC = 2
+
+
+@dataclass(frozen=True)
+class _RetoucheDeBloc:
+    """Où en est le bloc après le correcteur ciblé.
+
+    `a_reecrire` : les chapitres que la note COURANTE vise et pour lesquels le
+    correcteur dit qu'une phrase ne suffit pas. Un chapitre « hors sujet » n'y
+    est jamais (étude `f104f4d0`). Vide quand le relecteur a refusé une
+    retouche au dernier tour : sa nouvelle note n'a été lue par aucun
+    correcteur, et réécrire sur l'avis rendu pour l'ancienne viserait au
+    hasard. Elle reste ouverte, et la relecture finale la reprend.
+    """
+
+    result: CheckResult
+    a_reecrire: tuple[int, ...]
+    reponse_illisible: dict[str, Any] | None = None
+
+
+def _retoucher_le_bloc(
+    job: GenerationJob,
+    bloc: BlocDefinition,
+    result: CheckResult,
+    chapitres: list[ChapterGeneration],
+    *,
+    client: ClaudeClient,
+) -> _RetoucheDeBloc:
+    """Applique la note du relecteur phrase par phrase, puis fait rejuger.
+
+    Rien n'est déclaré corrigé ici : c'est le rejeu du CHECK, sur le texte
+    retouché, qui rend le verdict (règle 3). Une retouche se paie, comme une
+    reprise, sur ce qui reste une fois réservés les chapitres à écrire.
+    """
+    from .cost import retouche_financable  # noqa: PLC0415
+    from .retouche import Retouche, juger_et_retoucher  # noqa: PLC0415
+
+    client = client or get_claude_client()
+    numeros = [c.chapter_number for c in chapitres]
+    # Sans retouche possible, la question « réécrire ? » se pose pour tout le
+    # bloc, comme avant ce correcteur.
+    a_reecrire = tuple(numeros)
+    for _ in range(_MAX_RETOUCHES_DE_BLOC):
+        if not retouche_financable(job, retouches=len(chapitres)):
+            break
+        retouches = 0
+        vises: list[int] = []
+        for chap in chapitres:
+            try:
+                faite = juger_et_retoucher(
+                    job, chap, [result.note_corrective], client=client,
+                )
+            except ERREURS_SANS_REPRISE:
+                raise
+            except Exception:  # noqa: BLE001 — la réécriture prend le relais
+                _log.exception(
+                    "Job %s chapitre %s : retouche du CHECK %s impossible.",
+                    job.id, chap.chapter_number, bloc.check_numero,
+                )
+                faite = Retouche()
+            if faite.appliques:
+                retouches += 1
+            elif not faite.hors_sujet:
+                vises.append(chap.chapter_number)
+        if not retouches:
+            # Le correcteur a lu la note COURANTE et dit, chapitre par
+            # chapitre, lesquels elle vise sans qu'une phrase y suffise.
+            return _RetoucheDeBloc(result, tuple(vises))
+        chapitres = list(
+            job.chapters.filter(
+                chapter_number__in=numeros, status=ChapterStatus.DONE,
+            ).order_by("chapter_number")
+        )
+        if not chapitres:
+            return _RetoucheDeBloc(result, ())
+        try:
+            rejeu = check_bloc(
+                job, bloc, chapitres, client=client,
+                note_precedente=result.note_corrective,
+            )
+        except ERREURS_SANS_REPRISE:
+            raise
+        except Exception:  # noqa: BLE001 — un texte retouché et pas rejugé reste signalé
+            # Sans ce filet l'exception tuait le dernier chapitre du bloc,
+            # valide, et aucun incident ne disait qu'un défaut restait ouvert.
+            _log.exception(
+                "Job %s : rejeu du CHECK %s impossible après retouche.",
+                job.id, bloc.check_numero,
+            )
+            return _RetoucheDeBloc(result, ())
+        if rejeu.non_juge:
+            # Un rejeu muet ne remplace pas le seul défaut que quelqu'un ait
+            # nommé, et ne justifie aucune réécriture.
+            return _RetoucheDeBloc(result, (), _diagnostic_de_la_reponse(rejeu))
+        result = rejeu
+        if result.est_ok:
+            return _RetoucheDeBloc(result, ())
+        # La note vient de changer : ce que le correcteur a dit de l'ancienne
+        # ne désigne plus personne. Le tour suivant le lui redemande ; s'il
+        # n'y en a pas, la note reste ouverte pour la relecture finale.
+        a_reecrire = ()
+    return _RetoucheDeBloc(result, a_reecrire)
 
 
 def _diagnostic_de_la_reponse(result: CheckResult) -> dict[str, Any]:
