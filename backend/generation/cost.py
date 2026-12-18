@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 
 from django.conf import settings
 
@@ -804,22 +804,47 @@ PROVISION_DE_CHECK_PAR_CHAPITRE = Decimal("0.05")
 def retouche_financable(job: GenerationJob, *, retouches: int) -> bool:
     """Reste-t-il de quoi retoucher `retouches` chapitres et faire rejuger le bloc ?
 
+    Une retouche est de la CORRECTION. Elle se paie donc, comme la relecture
+    finale, sur ce qui revient à la correction : la part de l'enveloppe que
+    `enveloppe_couvre_les_chapitres` accepte déjà de voir écrire les derniers
+    chapitres. Corriger une phrase quand le défaut vient d'être constaté coûte
+    quelques centimes ; le laisser ouvert jusqu'à la relecture finale fait
+    réécrire le chapitre.
+
+    Étude `a9a5b565` (18/12/2026) : au bloc A, après deux chapitres, la garde
+    réservait les vingt chapitres restants sur le seul plafond de rédaction et
+    refusait la retouche pour dix centimes. La note est restée ouverte.
+
     Les chapitres encore à écrire sont réservés à leur coût MOYEN, sans la
-    marge de `reprise_financable` : cette marge couvre une réécriture, qui
-    coûte un chapitre entier. Appliquée à une retouche de quelques centimes,
-    elle l'interdisait sur les dossiers mêmes qui en ont besoin — simulation du
-    18/12/2026 sur neuf études de marché : quatre n'auraient vu passer aucune
-    retouche avant le chapitre 11, pour une réserve qui dépassait à elle seule
-    le plafond du livrable.
+    marge de `reprise_financable`, qui couvre une réécriture.
+
+    Ce qui MANQUE au plafond de rédaction est converti en chapitres, et c'est
+    `enveloppe_couvre_les_chapitres` qui dit si l'enveloppe les écrira — la
+    même question, posée par la même fonction, que celle que le dossier se
+    posera quand le plafond tombera (règle 5). Deux calculs gageaient la même
+    moitié d'enveloppe à deux prix : la retouche en admettait trois chapitres,
+    le rattrapage n'en acceptait que deux, et le troisième rendait un dossier
+    `failed` sans document — le scénario `f104f4d0`.
     """
     a_ecrire = job.chapters.exclude(status=ChapterStatus.DONE).count()
     moyenne = cout_estime_d_un_chapitre(job) / _MARGE_SUR_LE_CHAPITRE
-    reserve = (
-        (moyenne + PROVISION_DE_CHECK_PAR_CHAPITRE) * a_ecrire
-        + MARGE_DE_RETOUCHE * max(retouches, 1)
-        + PROVISION_DU_REJEU
-    )
-    return budget_restant(job) >= reserve
+    provision = MARGE_DE_RETOUCHE * max(retouches, 1) + PROVISION_DU_REJEU
+    solde = budget_restant(job)
+    if solde < provision:
+        # Le plafond du moment ne se franchit pas : on ne dépense pas ce qu'on
+        # n'a pas, même pour corriger.
+        return False
+    par_chapitre = moyenne + PROVISION_DE_CHECK_PAR_CHAPITRE
+    manque = par_chapitre * a_ecrire + provision - solde
+    if manque <= 0:
+        return True
+    if par_chapitre <= 0:
+        return False
+    hors_plafond = int((manque / par_chapitre).to_integral_value(rounding=ROUND_CEILING))
+    # Un chapitre de marge : le manque est une ESTIMATION, tirée d'une moyenne.
+    # Engager toute la capacité de rattrapage sur elle, c'est qu'un dixième
+    # d'écart sur les chapitres restants rende un dossier sans document.
+    return enveloppe_couvre_les_chapitres(job, hors_plafond + 1)
 
 
 #: Ce que l'écriture des chapitres manquants peut prendre à l'enveloppe. Le

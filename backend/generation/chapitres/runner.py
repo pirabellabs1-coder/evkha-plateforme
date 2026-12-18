@@ -3157,12 +3157,33 @@ def generer_chapitre(
     # 2, la tentative suivante reçoit la consigne précise). Au dernier essai,
     # `_passer_par_la_memoire` a déjà appliqué le repli et n'en rend aucun : le
     # chapitre est TOUJOURS validé.
-    motifs.extend(motifs_memoire)
     # Relecture du texte (onze classes d'erreurs), même règle : au dernier
     # essai, les constats sont tracés et le chapitre est gardé.
     motifs.extend(_relire_le_chapitre(
         payload, job, chapter, memoire, derniere_tentative=derniere_tentative,
     ))
+    # UNE PHRASE REFUSÉE SE CORRIGE, ELLE NE COÛTE PAS LE CHAPITRE.
+    #
+    # Étude `a9a5b565` (18/12/2026) : les chapitres 5 et 13 sont refusés trois
+    # fois — « hors socle » dans une case de tableau, un identifiant entre
+    # parenthèses — et finissent en échec. Trois réécritures complètes pour un
+    # mot, puis plus de chapitre du tout. Le correcteur retire le passage ; le
+    # chapitre retouché repasse TOUS les contrôles de texte avant d'être
+    # accepté (règle 3), et s'il en reste un seul, la reprise a lieu comme
+    # avant, sur le chapitre d'origine.
+    if motifs and not motifs_memoire:
+        corrige = _corriger_le_texte(
+            payload, motifs, client=client, chapter=chapter, job=job,
+            document=document, socle=socle, memoire=memoire, variables=variables,
+            derniere_tentative=derniere_tentative, consommation=consommation,
+        )
+        if corrige is not None:
+            payload = corrige
+            motifs = []
+            motifs_de_figure = _motifs_de_figure(
+                payload, socle, derniere_tentative=derniere_tentative
+            )
+    motifs.extend(motifs_memoire)
     if motifs:
         # Les SIGNAUX de la mémoire (chiffres en clair) voyagent avec une
         # reprise décidée ICI, par un motif de validation ou de mémoire, comme
@@ -3190,6 +3211,135 @@ def generer_chapitre(
         raise ChapitreInvalideError(arbitrage.refus, consommation)
 
     return payload, consommation, arbitrage
+
+
+def _corriger_le_texte(
+    payload: ChapitrePayload,
+    motifs: list[str],
+    *,
+    client: Any,
+    chapter: ChapterGeneration,
+    job: Any,
+    document: TypeDocument,
+    socle: Socle,
+    memoire: Any,
+    variables: Mapping[str, object],
+    derniere_tentative: bool | None,
+    consommation: dict[str, int],
+) -> ChapitrePayload | None:
+    """Le chapitre retouché s'il passe tous les contrôles de texte, sinon `None`.
+
+    Ne lève jamais : une panne du correcteur vaut « rien corrigé », et la
+    reprise ordinaire a lieu. Les jetons de l'appel rejoignent ceux de la
+    tentative, que le chapitre soit gardé ou non.
+
+    Avec la mémoire, le chapitre retouché repasse AUSSI par elle (règle 3) :
+    le chapitre d'origine y est passé avant d'arriver ici, et une retouche peut
+    écrire un repère `{{…}}` ou un chiffre qu'elle aurait refusé.
+    """
+    from ..cost import MARGE_DE_RETOUCHE, budget_restant  # noqa: PLC0415
+    from ..retouche import proposer  # noqa: PLC0415
+
+    try:
+        if budget_restant(job) < MARGE_DE_RETOUCHE:
+            return None
+        origine = payload.model_dump(mode="json")
+        proposition = proposer(
+            origine, _motifs_sans_repere(motifs, memoire),
+            numero=chapter.chapter_number, titre=chapter.chapter_title,
+            client=client,
+        )
+        consommation["input_tokens"] += proposition.input_tokens
+        consommation["output_tokens"] += proposition.output_tokens
+        if proposition.payload is None:
+            return None
+        retouche: Any = proposition.payload
+        if memoire is not None:
+            retouche = _repasser_par_la_memoire(
+                origine, retouche, memoire, variables, chapter=chapter,
+            )
+            if retouche is None:
+                return None
+        corrige = ChapitrePayload.model_validate(retouche)
+        reparer_typographie(corrige)
+        simplifier_le_langage(corrige, deliverable_type=str(job.deliverable_type))
+        raccourcir_le_resume(corrige, maximum=document.resume_mots_max)
+        restants = valider_chapitre(
+            corrige,
+            numero_attendu=chapter.chapter_number,
+            identifiants_socle=frozenset(socle.identifiants_citables),
+            resume_mots_min=document.resume_mots_min,
+            resume_mots_max=document.resume_mots_max,
+            secteur=socle.secteur,
+            derniere_tentative=derniere_tentative,
+            declarations_hors_socle_retirees=memoire is not None,
+        )
+        restants.extend(_relire_le_chapitre(
+            corrige, job, chapter, memoire, derniere_tentative=derniere_tentative,
+        ))
+    except Exception:  # noqa: BLE001 — la reprise ordinaire prend le relais
+        _log.exception(
+            "Chapitre %s : correction du texte impossible.", chapter.chapter_number
+        )
+        return None
+    if restants:
+        _log.info(
+            "Chapitre %s : %s retouche(s), %s motif(s) restant(s) — reprise.",
+            chapter.chapter_number, proposition.appliques, len(restants),
+        )
+        return None
+    _log.info(
+        "Chapitre %s : %s motif(s) levé(s) par %s retouche(s), sans reprise.",
+        chapter.chapter_number, len(motifs), proposition.appliques,
+    )
+    return corrige
+
+
+def _motifs_sans_repere(motifs: list[str], memoire: Any) -> list[str]:
+    """Les motifs, leurs repères `{{…}}` écrits en valeurs.
+
+    Un motif de relecture dit « cite {{resultat_net_an2}} » au RÉDACTEUR, qui
+    écrit des repères que la mémoire remplace ensuite. Le correcteur, lui,
+    écrit le texte final : il lui faut la valeur.
+    """
+    if memoire is None:
+        return motifs
+    from ..memoire.reperes import remplacer_les_reperes  # noqa: PLC0415
+
+    return [remplacer_les_reperes(motif, memoire.faits).texte for motif in motifs]
+
+
+def _repasser_par_la_memoire(
+    origine: Any,
+    retouche: Any,
+    memoire: Any,
+    variables: Mapping[str, object],
+    *,
+    chapter: ChapterGeneration,
+) -> Any | None:
+    """Le chapitre retouché, ses repères remplacés — ou `None` s'il déroge à la mémoire.
+
+    Refusé quand la retouche écrit un repère que la mémoire ne connaît pas, ou
+    fait naître un motif de mémoire que le chapitre d'origine ne portait pas.
+    Les deux versions sont jugées par le même contrôle, dans le même état :
+    repères déjà remplacés (`mesurer les deux côtés au même instrument`).
+    """
+    from ..blueprints import chapters_for_deliverable  # noqa: PLC0415
+    from ..memoire.controle import appliquer_les_reperes, controler_le_chapitre  # noqa: PLC0415
+
+    rendu, _utilises, inconnus = appliquer_les_reperes(retouche, memoire.faits)
+    if inconnus:
+        return None
+    try:
+        plan = [bp.number for bp in chapters_for_deliverable(str(chapter.job.deliverable_type))]
+    except ValueError:
+        plan = []
+    nombres = _nombres_du_client(variables)
+    avant = set(controler_le_chapitre(origine, memoire, nombres, chapitres_du_plan=plan).motifs)
+    apres = controler_le_chapitre(rendu, memoire, nombres, chapitres_du_plan=plan).motifs
+    if any(motif not in avant for motif in apres):
+        return None
+    return rendu
 
 
 def _nombres_du_client(variables: Mapping[str, object]) -> list[float]:

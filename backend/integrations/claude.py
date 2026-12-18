@@ -1115,6 +1115,11 @@ class StubClaudeClient:
             )
 
             charge = repartition_de_demonstration(contexte)
+        elif outil_nom == "relever_les_contradictions":
+            # Un VERDICT, pas un silence : la répétition à blanc joue ainsi le
+            # contrôle de cohérence entre chapitres jusqu'au bout. La doublure
+            # ne lit pas les passages ; elle ne signale donc rien.
+            charge = {"contradictions": []}
 
         return StructuredResult(
             payload=charge,

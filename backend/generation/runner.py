@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from django.utils import timezone
@@ -1565,6 +1565,7 @@ def _executer_check_avec_retry(
     retouche = _retoucher_le_bloc(job, bloc, result, chapitres, client=client)
     result = retouche.result
     reponse_illisible = retouche.reponse_illisible
+    trace_de_retouche = retouche.trace
     if result.est_ok:
         return
     numeros_du_bloc = [c.chapter_number for c in chapitres]
@@ -1579,6 +1580,7 @@ def _executer_check_avec_retry(
                 f"CHECK {bloc.check_numero} (bloc {bloc.identifiant}) non repris "
                 "- budget reserve aux chapitres restants"
             ),
+            retouche=trace_de_retouche,
         )
         _log.warning(
             "Job %s : CHECK %s (bloc %s) refusé, reprise non financée — le "
@@ -1662,6 +1664,7 @@ def _executer_check_avec_retry(
                 + ("echoue apres retry" if retries else "non resolu par la retouche")
             ),
             diagnostic=reponse_illisible,
+            retouche=trace_de_retouche,
         )
 
 
@@ -1686,6 +1689,11 @@ class _RetoucheDeBloc:
     result: CheckResult
     a_reecrire: tuple[int, ...]
     reponse_illisible: dict[str, Any] | None = None
+    #: Ce que le correcteur a fait, tour par tour, et pourquoi il s'est arrêté.
+    #: Étude `a9a5b565` (18/12/2026) : une note restait ouverte « non résolue
+    #: par la retouche » sans que rien ne dise si le correcteur avait été
+    #: appelé deux fois, refusé par le budget, ou contredit par le relecteur.
+    trace: dict[str, Any] = field(default_factory=dict)
 
 
 def _retoucher_le_bloc(
@@ -1707,14 +1715,26 @@ def _retoucher_le_bloc(
 
     client = client or get_claude_client()
     numeros = [c.chapter_number for c in chapitres]
-    # Sans retouche possible, la question « réécrire ? » se pose pour tout le
-    # bloc, comme avant ce correcteur.
-    a_reecrire = tuple(numeros)
-    for _ in range(_MAX_RETOUCHES_DE_BLOC):
+    tours: list[dict[str, Any]] = []
+
+    def _rendre(
+        verdict: CheckResult, a_reecrire: tuple[int, ...], arret: str,
+        illisible: dict[str, Any] | None = None,
+    ) -> _RetoucheDeBloc:
+        return _RetoucheDeBloc(
+            verdict, a_reecrire, illisible, {"tours": tours, "arret": arret},
+        )
+
+    for tour in range(_MAX_RETOUCHES_DE_BLOC):
         if not retouche_financable(job, retouches=len(chapitres)):
-            break
-        retouches = 0
+            # Sans retouche possible au PREMIER tour, la question « réécrire ? »
+            # se pose pour tout le bloc, comme avant ce correcteur. Au second,
+            # la note vient de changer et aucun correcteur ne l'a lue : elle
+            # reste ouverte pour la relecture finale.
+            return _rendre(result, () if tour else tuple(numeros), "budget")
+        retouches: list[int] = []
         vises: list[int] = []
+        hors_sujet: list[int] = []
         for chap in chapitres:
             try:
                 faite = juger_et_retoucher(
@@ -1729,20 +1749,23 @@ def _retoucher_le_bloc(
                 )
                 faite = Retouche()
             if faite.appliques:
-                retouches += 1
-            elif not faite.hors_sujet:
+                retouches.append(chap.chapter_number)
+            elif faite.hors_sujet:
+                hors_sujet.append(chap.chapter_number)
+            else:
                 vises.append(chap.chapter_number)
+        tours.append({"retouches": retouches, "a_refaire": vises, "hors_sujet": hors_sujet})
         if not retouches:
             # Le correcteur a lu la note COURANTE et dit, chapitre par
             # chapitre, lesquels elle vise sans qu'une phrase y suffise.
-            return _RetoucheDeBloc(result, tuple(vises))
+            return _rendre(result, tuple(vises), "aucune retouche appliquee")
         chapitres = list(
             job.chapters.filter(
                 chapter_number__in=numeros, status=ChapterStatus.DONE,
             ).order_by("chapter_number")
         )
         if not chapitres:
-            return _RetoucheDeBloc(result, ())
+            return _rendre(result, (), "plus aucun chapitre a relire")
         try:
             rejeu = check_bloc(
                 job, bloc, chapitres, client=client,
@@ -1757,19 +1780,18 @@ def _retoucher_le_bloc(
                 "Job %s : rejeu du CHECK %s impossible après retouche.",
                 job.id, bloc.check_numero,
             )
-            return _RetoucheDeBloc(result, ())
+            return _rendre(result, (), "rejeu en panne")
         if rejeu.non_juge:
             # Un rejeu muet ne remplace pas le seul défaut que quelqu'un ait
             # nommé, et ne justifie aucune réécriture.
-            return _RetoucheDeBloc(result, (), _diagnostic_de_la_reponse(rejeu))
+            return _rendre(result, (), "rejeu illisible", _diagnostic_de_la_reponse(rejeu))
         result = rejeu
         if result.est_ok:
-            return _RetoucheDeBloc(result, ())
-        # La note vient de changer : ce que le correcteur a dit de l'ancienne
-        # ne désigne plus personne. Le tour suivant le lui redemande ; s'il
-        # n'y en a pas, la note reste ouverte pour la relecture finale.
-        a_reecrire = ()
-    return _RetoucheDeBloc(result, a_reecrire)
+            return _rendre(result, (), "leve")
+    # Refusée au dernier tour : la nouvelle note n'a été lue par aucun
+    # correcteur, et réécrire sur l'avis rendu pour l'ancienne viserait au
+    # hasard. Elle reste ouverte pour la relecture finale.
+    return _rendre(result, (), "refusee au dernier tour")
 
 
 def _diagnostic_de_la_reponse(result: CheckResult) -> dict[str, Any]:
@@ -1848,6 +1870,7 @@ def _log_incident_check(
     severity: str = IncidentSeverity.MEDIUM,
     jamais_juge: bool = False,
     diagnostic: dict[str, Any] | None = None,
+    retouche: dict[str, Any] | None = None,
 ) -> None:
     """Ouvre un incident (MEDIUM par defaut).
 
@@ -1877,6 +1900,7 @@ def _log_incident_check(
             "note_corrective": note,
             **({"jamais_juge": True} if jamais_juge else {}),
             **({"reponse_inexploitable": diagnostic} if diagnostic else {}),
+            **({"retouche": retouche} if retouche else {}),
         },
     )
 

@@ -201,6 +201,9 @@ def test_une_retouche_refusee_par_le_relecteur_laisse_sa_derniere_note(
     assert reecrits == [21], "le correcteur relit la NOUVELLE note : elle vise le 21, pas le 22"
     (details,) = _incidents_ouverts(job)
     assert details["note_corrective"] == suivante, "le gate lit la note la plus récente"
+    assert details["retouche"]["tours"][0] == {
+        "retouches": [21], "a_refaire": [], "hors_sujet": [22],
+    }, "l'incident dit ce que le correcteur a fait"
 
 
 def test_sans_budget_la_retouche_n_est_pas_tentee(
@@ -215,6 +218,7 @@ def test_sans_budget_la_retouche_n_est_pas_tentee(
     assert correcteur.appels == [] and reecrits == []
     (details,) = _incidents_ouverts(job)
     assert details["note_corrective"] == NOTE, "la relecture finale reprendra cette note"
+    assert details["retouche"] == {"tours": [], "arret": "budget"}
 
 
 def test_contre_epreuve_un_bloc_valide_n_appelle_pas_le_correcteur(
@@ -350,3 +354,57 @@ def test_contre_epreuve_la_retouche_ne_prend_pas_sur_les_chapitres_a_ecrire(
     assert correcteur.appels == [] and reecrits == []
     (details,) = _incidents_ouverts(job)
     assert details["note_corrective"] == NOTE
+
+
+def test_la_retouche_du_premier_bloc_se_paie_sur_la_correction(
+    job: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Étude `a9a5b565`, bloc A : 7,00 € restants, vingt et un chapitres à écrire.
+
+    Réservés sur le seul plafond de rédaction (0,33 € × 21 + 0,40 € = 7,33 €),
+    ils interdisaient la retouche pour trente-trois centimes. La retouche est
+    de la correction : elle compte la part de l'enveloppe qui lui revient.
+    """
+    monkeypatch.setattr(cost, "cout_estime_d_un_chapitre", lambda _job: Decimal("0.42"))
+    monkeypatch.setattr(cost, "budget_restant", lambda _job: Decimal("7.00"))
+    monkeypatch.setattr(cost, "reprise_financable", _REPRISE_FINANCABLE)
+    assert job.chapters.exclude(status="done").count() == 21
+    correcteur = _Correcteur({21: RETOUCHE, 22: HORS_SUJET})
+
+    reecrits, _ = _executer(
+        job, monkeypatch, [_verdict("fix", NOTE), _verdict("pass")], correcteur,
+    )
+
+    assert reecrits == [] and _texte(job, 21) == CORRIGEE
+    assert _incidents_ouverts(job) == []
+
+
+@pytest.mark.parametrize(("solde", "attendu"), [
+    ("7.00", True),    # il manque un chapitre : l'enveloppe en écrit deux
+    ("6.80", False),   # il en manque deux : plus de marge pour une estimation fausse
+    ("0.25", False),   # sous la provision : on ne dépense pas ce qu'on n'a pas
+])
+def test_la_retouche_garde_un_chapitre_de_marge_sur_le_rattrapage(
+    job: Any, monkeypatch: pytest.MonkeyPatch, solde: str, attendu: bool,
+) -> None:
+    """La retouche et le rattrapage gagent la MÊME moitié d'enveloppe (règle 5).
+
+    La garde admettait trois chapitres hors plafond quand le rattrapage n'en
+    écrit que deux : le troisième rendait un dossier `failed`, sans document.
+    """
+    monkeypatch.setattr(cost, "cout_estime_d_un_chapitre", lambda _job: Decimal("0.42"))
+    monkeypatch.setattr(cost, "budget_restant", lambda _job: Decimal(solde))
+    assert job.chapters.exclude(status="done").count() == 21
+    assert cost.enveloppe_couvre_les_chapitres(job, 2), "sinon ce test ne juge rien"
+    assert not cost.enveloppe_couvre_les_chapitres(job, 3)
+
+    assert cost.retouche_financable(job, retouches=1) is attendu
+
+
+def test_sans_chapitre_a_ecrire_la_retouche_ne_demande_que_sa_provision(
+    job: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job.chapters.update(status="done")
+    monkeypatch.setattr(cost, "budget_restant", lambda _job: Decimal("0.30"))
+
+    assert cost.retouche_financable(job, retouches=1) is True

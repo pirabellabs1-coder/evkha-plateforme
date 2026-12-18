@@ -111,6 +111,12 @@ from .cost import MARGE_DE_RETOUCHE  # noqa: E402 — une seule source (règle 5
 #: reproduit sur la dernière passe (relecture du 30/10/2026).
 RESERVE_DU_REJEU = Decimal("0.50")
 
+#: Ce que le contrôle de cohérence entre chapitres peut prendre à l'enveloppe.
+#: Il passe AVANT les motifs du gate, qui bloquent la livraison : sans borne,
+#: quelques retouches suffisaient à faire dire « budget épuisé » à la boucle
+#: sur une étude de concurrence (enveloppe la plus mince).
+PART_DE_LA_COHERENCE = Decimal("0.25")
+
 #: En dessous, plus aucun relecteur n'est appelé, même pour rejuger.
 SOLDE_MINIMUM_DU_REJEU = Decimal("0.05")
 
@@ -139,12 +145,17 @@ class RapportRelecture:
     #: Ce qui reste, dit en clair : un humain doit pouvoir le retrouver dans le
     #: document (règle 2).
     restantes: list[str] = field(default_factory=list)
+    #: Ce que le contrôle de cohérence entre chapitres a lu, corrigé et laissé
+    #: (`coherence_chapitres.RapportCoherence.as_details`). Vide tant qu'il n'a
+    #: pas tourné — et `juge: False` quand il a tourné sans pouvoir juger.
+    coherence: dict[str, Any] = field(default_factory=dict)
     motif_d_arret: str = ""
 
     @property
     def a_corrige(self) -> bool:
         return bool(
             self.chapitres_reecrits or self.chapitres_rattrapes or self.chapitres_retouches
+            or self.coherence.get("chapitres_retouches")
         )
 
     def as_details(self) -> dict[str, Any]:
@@ -159,6 +170,7 @@ class RapportRelecture:
             "chapitres_retouches": self.chapitres_retouches,
             "corrections_refusees": self.corrections_refusees,
             "restantes": self.restantes[:40],
+            "coherence": self.coherence,
             "motif_d_arret": self.motif_d_arret,
         }
 
@@ -267,6 +279,73 @@ def _retoucher_la_fiche(job: GenerationJob, rapport: RapportRelecture, *, client
     if note and _retoucher(job, fiche, [note], client=client).appliques:
         rapport.chapitres_retouches.append(0)
         _rejuger_les_blocs(job, [0], client=client)
+
+
+def _confronter_les_chapitres(
+    job: GenerationJob, rapport: RapportRelecture, *, client: Any,
+) -> None:
+    """Fait relire le document D'UN CHAPITRE À L'AUTRE, et corriger ce qui se contredit.
+
+    Étude `a9a5b565` (18/12/2026) : « 8,2 % par an, un rythme supérieur à
+    9,5 % » aux chapitres 2 et 3, l'inverse au chapitre 7. Chaque relecteur de
+    bloc ne lit que son bloc ; personne ne lisait le document d'une traite.
+
+    AVANT les passes, pour deux raisons : les retouches coûtent quelques
+    centimes et passent devant des réécritures qui videraient l'enveloppe ; et
+    la première passe mesure ensuite le document retouché avec le gate, puis
+    les blocs touchés sont rejugés par leur relecteur (règle 3).
+
+    Les mêmes garde-fous que la boucle : une retouche qui laisse le chapitre
+    avec PLUS de défauts mesurés est annulée, et l'étape ne prend jamais plus
+    que `PART_DE_LA_COHERENCE` de l'enveloppe — les motifs du gate, qui
+    bloquent la livraison, passent après elle et doivent garder de quoi.
+
+    Les chapitres retouchés ici ne rejoignent PAS `chapitres_retouches` : cette
+    liste dit à la boucle qu'un chapitre a déjà eu sa retouche pour les motifs
+    du gate, et l'y inscrire le ferait réécrire au premier motif venu.
+    """
+    from .coherence_chapitres import corriger  # noqa: PLC0415
+    from .cost import (  # noqa: PLC0415
+        ENVELOPPE_DE_CORRECTION,
+        budget_restant,
+        current_job_cost_eur,
+    )
+
+    depart = current_job_cost_eur(job)
+    part = (
+        ENVELOPPE_DE_CORRECTION.get(str(job.deliverable_type), Decimal("0"))
+        * PART_DE_LA_COHERENCE
+    )
+
+    def _peut_payer() -> bool:
+        return (
+            budget_restant(job) >= MARGE_DE_RETOUCHE + RESERVE_DU_REJEU
+            and current_job_cost_eur(job) - depart < part
+        )
+
+    def _retouche(chapitre: Any, motifs: list[str]) -> int:
+        battement(job)
+        numero = chapitre.chapter_number
+        avant = {champ: getattr(chapitre, champ) for champ in _CHAMPS_D_UNE_VERSION}
+        defauts = _defauts_par_chapitre(job)
+        appliques = int(_retoucher(job, chapitre, motifs, client=client).appliques)
+        if not appliques:
+            return 0
+        apres = _defauts_par_chapitre(job)
+        if (
+            defauts is not None and apres is not None
+            and apres.get(numero, 0) > defauts.get(numero, 0)
+        ):
+            type(chapitre).objects.filter(pk=chapitre.pk).update(**avant)
+            rapport.corrections_refusees.append(numero)
+            return 0
+        return appliques
+
+    battement(job)
+    coherence = corriger(job, client=client, retoucher=_retouche, peut_payer=_peut_payer)
+    _rejuger_les_blocs(job, list(coherence.chapitres_retouches), client=client)
+    rapport.coherence = coherence.as_details()
+    _inscrire(job, {**rapport.as_details(), "motif_d_arret": "en cours"})
 
 
 def _echecs_du_gate(job: GenerationJob) -> tuple[Any, ...] | None:
@@ -495,6 +574,7 @@ def _relire_et_corriger(
     _refaire_les_chapitres_manquants(job, rapport, client=client)
     _juger_les_blocs_jamais_juges(job, client=client)
     _retoucher_la_fiche(job, rapport, client=client)
+    _confronter_les_chapitres(job, rapport, client=client)
 
     #: La consigne donnée à chaque chapitre réécrit, pour ne pas la redonner.
     consignes_donnees: dict[int, list[str]] = {}

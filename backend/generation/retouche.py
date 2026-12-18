@@ -146,6 +146,77 @@ def appliquer(
     return copie, appliques
 
 
+@dataclass(frozen=True)
+class Proposition:
+    """Un chapitre retouché en mémoire : rien n'est écrit en base.
+
+    `payload` vaut `None` quand rien n'a changé. Les jetons sont ceux de
+    l'appel, à compter par l'appelant même quand rien ne s'applique.
+    """
+
+    payload: dict[str, Any] | None = None
+    appliques: int = 0
+    hors_sujet: bool = False
+    input_tokens: int = 0
+    output_tokens: int = 0
+    model: str = ""
+
+
+def proposer(
+    payload: Any,
+    motifs: list[str],
+    *,
+    numero: int,
+    titre: str,
+    client: Any,
+) -> Proposition:
+    """Demande au correcteur ses remplacements et les applique à une COPIE.
+
+    Une seule source pour « retoucher » (règle 5) : la relecture finale, la
+    reprise d'un bloc et l'écriture d'un chapitre passent toutes par ici.
+    """
+    if not isinstance(payload, dict) or not payload or not motifs:
+        return Proposition()
+    lignes = _feuilles(payload)
+    if not lignes:
+        return Proposition()
+    prompt = (
+        f"## CHAPITRE {numero} — {titre}\n"
+        + "\n".join(lignes)
+        + "\n\n## CE QUI LUI EST REPROCHÉ\n"
+        + "\n".join(f"- {motif}" for motif in motifs)
+    )
+    resultat = client.complete_structured(
+        system=_SYSTEME,
+        prompt=prompt,
+        outil_nom="retoucher_le_chapitre",
+        outil_description="Rend les passages à remplacer dans le chapitre.",
+        schema=_SCHEMA,
+        max_tokens=4000,
+    )
+    entree = int(getattr(resultat, "input_tokens", 0) or 0)
+    sortie = int(getattr(resultat, "output_tokens", 0) or 0)
+    modele = str(getattr(resultat, "model", "") or "")
+    reponse = resultat.payload if isinstance(resultat.payload, dict) else {}
+    # `is False`, et rien d'autre : un champ absent ou mal formé ne dispense
+    # pas un chapitre de sa correction (règle 1).
+    hors_sujet = reponse.get("vise_ce_chapitre") is False
+    bruts = reponse.get("remplacements")
+    if not isinstance(bruts, list):
+        return Proposition(
+            hors_sujet=hors_sujet, input_tokens=entree, output_tokens=sortie, model=modele,
+        )
+    retouche, appliques = appliquer(payload, [r for r in bruts if isinstance(r, dict)])
+    if not appliques:
+        return Proposition(
+            hors_sujet=hors_sujet, input_tokens=entree, output_tokens=sortie, model=modele,
+        )
+    return Proposition(
+        payload=retouche, appliques=appliques,
+        input_tokens=entree, output_tokens=sortie, model=modele,
+    )
+
+
 def retoucher_chapitre(
     job: GenerationJob,
     chapter: ChapterGeneration,
@@ -175,41 +246,19 @@ def juger_et_retoucher(
     from .chapitres.schema import ChapitrePayload  # noqa: PLC0415
     from .cost import record_additional_cost  # noqa: PLC0415
 
-    payload = chapter.payload
-    if not isinstance(payload, dict) or not payload or not motifs:
-        return Retouche()
-    lignes = _feuilles(payload)
-    if not lignes:
-        return Retouche()
-    prompt = (
-        f"## CHAPITRE {chapter.chapter_number} — {chapter.chapter_title}\n"
-        + "\n".join(lignes)
-        + "\n\n## CE QUI LUI EST REPROCHÉ\n"
-        + "\n".join(f"- {motif}" for motif in motifs)
-    )
-    resultat = client.complete_structured(
-        system=_SYSTEME,
-        prompt=prompt,
-        outil_nom="retoucher_le_chapitre",
-        outil_description="Rend les passages à remplacer dans le chapitre.",
-        schema=_SCHEMA,
-        max_tokens=4000,
+    proposition = proposer(
+        chapter.payload, motifs,
+        numero=chapter.chapter_number, titre=chapter.chapter_title, client=client,
     )
     record_additional_cost(
         chapter=chapter,
-        input_tokens=resultat.input_tokens,
-        output_tokens=resultat.output_tokens,
-        model=resultat.model,
+        input_tokens=proposition.input_tokens,
+        output_tokens=proposition.output_tokens,
+        model=proposition.model or None,
     )
-    # `is False`, et rien d'autre : un champ absent ou mal formé ne dispense
-    # pas un chapitre de sa correction (règle 1).
-    hors_sujet = resultat.payload.get("vise_ce_chapitre") is False
-    bruts = resultat.payload.get("remplacements")
-    if not isinstance(bruts, list):
-        return Retouche(hors_sujet=hors_sujet)
-    retouche, appliques = appliquer(payload, [r for r in bruts if isinstance(r, dict)])
-    if not appliques:
-        return Retouche(hors_sujet=hors_sujet)
+    if proposition.payload is None:
+        return Retouche(hors_sujet=proposition.hors_sujet)
+    retouche, appliques = proposition.payload, proposition.appliques
     try:
         modele = ChapitrePayload.model_validate(retouche)
     except Exception:  # noqa: BLE001 — une retouche qui casse la structure est abandonnée

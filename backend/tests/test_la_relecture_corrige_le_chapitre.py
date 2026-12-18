@@ -67,6 +67,10 @@ class ClientQuiCalculeFaux:
         self.prompts: list[str] = []
 
     def complete_structured(self, **kwargs: Any) -> StructuredResult:
+        if kwargs.get("outil_nom") == "retoucher_le_chapitre":
+            # Le correcteur ciblé passe avant la reprise (18/12/2026). Ici il
+            # ne rend rien : ce test juge la REPRISE et sa consigne.
+            return StructuredResult(payload={}, input_tokens=1, output_tokens=1, model="stub")
         self.appels += 1
         contexte = f"{kwargs.get('system', '')}\n\n{kwargs['prompt']}"
         self.prompts.append(contexte)
