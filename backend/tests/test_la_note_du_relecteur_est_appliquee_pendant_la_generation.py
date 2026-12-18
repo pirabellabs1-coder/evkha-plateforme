@@ -316,12 +316,12 @@ def test_la_retouche_passe_la_ou_une_reecriture_n_est_pas_financee(
     """Étude à 0,30 € le chapitre, 21 chapitres à écrire, 7 € restants.
 
     Une réécriture du bloc réserverait 0,45 € × 23 = 10,35 € : refusée. La
-    retouche réserve 0,30 € × 21 + 0,40 € = 6,70 € : elle passe.
+    retouche réserve 0,35 € × 21 + 0,40 € = 7,75 € : elle passe.
     """
     a_ecrire = job.chapters.exclude(status="done").count()
     monkeypatch.setattr(cost, "cout_estime_d_un_chapitre", lambda _job: Decimal("0.45"))
     monkeypatch.setattr(
-        cost, "budget_restant", lambda _job: Decimal("0.30") * a_ecrire + Decimal("0.70"),
+        cost, "budget_restant", lambda _job: Decimal("0.35") * a_ecrire + Decimal("0.45"),
     )
     monkeypatch.setattr(cost, "reprise_financable", _REPRISE_FINANCABLE)
     assert not cost.reprise_financable(job, reprises=2)
@@ -333,3 +333,20 @@ def test_la_retouche_passe_la_ou_une_reecriture_n_est_pas_financee(
 
     assert reecrits == [] and _texte(job, 21) == CORRIGEE
     assert _incidents_ouverts(job) == []
+
+
+def test_contre_epreuve_la_retouche_ne_prend_pas_sur_les_chapitres_a_ecrire(
+    job: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """De quoi écrire la suite, mais pas la suite ET la retouche : on n'y touche pas."""
+    a_ecrire = job.chapters.exclude(status="done").count()
+    monkeypatch.setattr(cost, "cout_estime_d_un_chapitre", lambda _job: Decimal("0.45"))
+    monkeypatch.setattr(cost, "budget_restant", lambda _job: Decimal("0.30") * a_ecrire)
+    monkeypatch.setattr(cost, "reprise_financable", _REPRISE_FINANCABLE)
+    correcteur = _Correcteur({})
+
+    reecrits, _ = _executer(job, monkeypatch, [_verdict("fix", NOTE)], correcteur)
+
+    assert correcteur.appels == [] and reecrits == []
+    (details,) = _incidents_ouverts(job)
+    assert details["note_corrective"] == NOTE

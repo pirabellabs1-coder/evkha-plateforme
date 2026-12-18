@@ -793,6 +793,12 @@ def reprise_financable(job: GenerationJob, *, reprises: int = 1) -> bool:
 MARGE_DE_RETOUCHE = Decimal("0.10")
 #: Le rejeu d'un CHECK sur les chapitres entiers, second essai compris.
 PROVISION_DU_REJEU = Decimal("0.20")
+#: Ce que chaque chapitre encore à écrire coûtera EN PLUS de sa rédaction : le
+#: CHECK du bloc qu'il ferme, rapporté au chapitre (un CHECK de 0,08 à 0,15 €
+#: pour deux à trois chapitres). Sans cette part, une retouche acceptée au
+#: milieu du dossier laissait de quoi écrire la suite mais pas de quoi la
+#: faire relire, et le plafond tombait à un chapitre de la fin.
+PROVISION_DE_CHECK_PAR_CHAPITRE = Decimal("0.05")
 
 
 def retouche_financable(job: GenerationJob, *, retouches: int) -> bool:
@@ -808,7 +814,11 @@ def retouche_financable(job: GenerationJob, *, retouches: int) -> bool:
     """
     a_ecrire = job.chapters.exclude(status=ChapterStatus.DONE).count()
     moyenne = cout_estime_d_un_chapitre(job) / _MARGE_SUR_LE_CHAPITRE
-    reserve = moyenne * a_ecrire + MARGE_DE_RETOUCHE * max(retouches, 1) + PROVISION_DU_REJEU
+    reserve = (
+        (moyenne + PROVISION_DE_CHECK_PAR_CHAPITRE) * a_ecrire
+        + MARGE_DE_RETOUCHE * max(retouches, 1)
+        + PROVISION_DU_REJEU
+    )
     return budget_restant(job) >= reserve
 
 
