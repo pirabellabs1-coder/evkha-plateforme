@@ -443,3 +443,166 @@ def test_les_verdicts_sont_demandes_avant_le_contexte() -> None:
     assert list(RapportDuModele.model_json_schema()["properties"]) == [
         "demandes", "contexte",
     ]
+
+
+# ── Le budget tient le PIRE cas, et un brief trop long part en plusieurs appels ──
+
+
+def _passages(combien: int) -> dict[str, str]:
+    return {
+        "OBJECTIF_STRATEGIQUE": ";".join(
+            f"objectif numéro {n} du dirigeant à traiter" for n in range(1, combien + 1)
+        )
+    }
+
+
+#: Ce que pèse un verdict avec son manque d'une phrase, compté large.
+JETONS_D_UN_VERDICT = 80
+
+
+def test_le_budget_tient_meme_si_chaque_passage_est_une_demande() -> None:
+    """Étude de la concurrence `a5478349` (19/12/2026) : 155 passages, 3 980
+    jetons, réponse coupée, aucune demande jugée pour 0,14 € payés.
+
+    Sur le code d'avant : seize jetons par passage.
+    """
+    client = _Client([])
+    controler_la_couverture(client=client, variables=_passages(155), document=DOCUMENT)
+
+    assert client.appels == 1
+    assert client.max_tokens >= 155 * JETONS_D_UN_VERDICT
+
+
+class _ClientParLot:
+    """Répond « oui » à chaque numéro qu'on lui montre, et note ce qu'il a vu."""
+
+    def __init__(self) -> None:
+        self.lots: list[list[int]] = []
+        self.budgets: list[int] = []
+
+    def complete_structured(self, **kwargs: Any) -> _Resultat:
+        import re
+
+        liste = str(kwargs["prompt"]).split("ÉTUDE PRODUITE")[0]
+        numeros = [int(n) for n in re.findall(r"(?m)^(\d+)\. \[", liste)]
+        self.lots.append(numeros)
+        self.budgets.append(int(kwargs["max_tokens"]))
+        resultat = _Resultat({"demandes": [_demande(n, "oui") for n in numeros], "contexte": []})
+        setattr(resultat, "input_tokens", 1000)  # noqa: B010 — la doublure n'a pas ce champ
+        setattr(resultat, "output_tokens", 10)  # noqa: B010
+        return resultat
+
+
+def test_un_brief_trop_long_pour_une_reponse_part_en_plusieurs_appels() -> None:
+    """433 passages (stratégie du 08/09/2026) ne tiennent dans aucune réponse.
+
+    Sur le code d'avant : un seul appel plafonné, coupé.
+    """
+    from generation.couverture import (
+        CANDIDATS_PAR_APPEL,
+        MAX_TOKENS_PAR_CANDIDAT,
+        MAX_TOKENS_PLAFOND,
+    )
+
+    client = _ClientParLot()
+    rapport = controler_la_couverture(client=client, variables=_passages(433), document=DOCUMENT)
+
+    assert len(client.lots) == -(-433 // CANDIDATS_PAR_APPEL) == 3
+    assert [len(lot) for lot in client.lots] == [145, 145, 143]  # des lots égaux
+    assert sorted(n for lot in client.lots for n in lot) == list(range(1, 434))
+    assert all(
+        MAX_TOKENS_PLAFOND >= budget >= len(lot) * MAX_TOKENS_PAR_CANDIDAT
+        for lot, budget in zip(client.lots, client.budgets, strict=True)
+    )
+    assert rapport.passe_executee is True and len(rapport.traitees) == 433
+    assert rapport.input_tokens == 1000 * len(client.lots)
+
+
+def test_un_brief_ordinaire_ne_paie_qu_un_appel() -> None:
+    """Contre-épreuve : le découpage ne multiplie pas la relecture de l'étude."""
+    client = _ClientParLot()
+    controler_la_couverture(client=client, variables=_passages(60), document=DOCUMENT)
+
+    assert len(client.lots) == 1
+
+
+def test_un_lot_ne_repond_que_de_ses_numeros() -> None:
+    """Contre-épreuve (règle 2) : un verdict sur un numéro non montré n'a rien lu."""
+    from generation.couverture import CANDIDATS_PAR_APPEL
+
+    total = CANDIDATS_PAR_APPEL + 1  # deux lots
+
+    class _Bavard(_ClientParLot):
+        def complete_structured(self, **kwargs: Any) -> _Resultat:
+            resultat = super().complete_structured(**kwargs)
+            if len(self.lots) == 1:
+                # Le premier lot juge aussi le DERNIER passage, qu'il n'a pas vu.
+                resultat.payload["demandes"].append(_demande(total, "non", "inventé"))
+            else:
+                # Le second lot oublie justement celui-là.
+                resultat.payload["demandes"] = [
+                    d for d in resultat.payload["demandes"] if d["n"] != total
+                ]
+            return resultat
+
+    rapport = controler_la_couverture(
+        client=_Bavard(), variables=_passages(total), document=DOCUMENT
+    )
+
+    assert rapport.insuffisantes == []
+    assert rapport.non_examinees == [f"objectif numéro {total} du dirigeant à traiter"]
+
+
+def test_le_nombre_d_appels_est_borne() -> None:
+    """Chaque appel relit toute l'étude, hors plafond du dossier : un brief
+    démesuré ne doit pas en ouvrir trente-deux."""
+    from generation.couverture import CANDIDATS_PAR_APPEL, MAX_APPELS
+
+    client = _ClientParLot()
+    rapport = controler_la_couverture(client=client, variables=_passages(5000), document=DOCUMENT)
+
+    vus = MAX_APPELS * CANDIDATS_PAR_APPEL
+    assert len(client.lots) == MAX_APPELS
+    assert len(rapport.traitees) == vus and len(rapport.non_examinees) == 5000 - vus
+    assert rapport.passe_executee is False
+    assert "brief trop long" in rapport.motif_non_executee
+
+
+def test_une_panne_en_cours_garde_les_verdicts_deja_payes() -> None:
+    """Lot 2 en panne : les verdicts du lot 1 restent, le reste est « non examiné »."""
+
+    class _PanneAuSecond(_ClientParLot):
+        def complete_structured(self, **kwargs: Any) -> _Resultat:
+            if len(self.lots) == 1:
+                msg = "timeout"
+                raise RuntimeError(msg)
+            return super().complete_structured(**kwargs)
+
+    client = _PanneAuSecond()
+    rapport = controler_la_couverture(client=client, variables=_passages(433), document=DOCUMENT)
+
+    assert len(client.lots) == 1  # on ne paie pas les lots suivants
+    assert len(rapport.traitees) == len(client.lots[0])
+    assert len(rapport.non_examinees) == 433 - len(client.lots[0])
+    assert rapport.passe_executee is False and "timeout" in rapport.motif_non_executee
+    assert rapport.input_tokens == 1000
+
+
+def test_le_motif_de_coupure_cite_le_budget_du_lot_coupe() -> None:
+    from generation.couverture import MAX_TOKENS_PAR_CANDIDAT, MAX_TOKENS_SOCLE
+
+    class _CoupeAuPremier(_ClientParLot):
+        def complete_structured(self, **kwargs: Any) -> _Resultat:
+            resultat = super().complete_structured(**kwargs)
+            if len(self.lots) == 1:
+                resultat.payload = {"demandes": [], "contexte": []}
+                resultat.stop_reason = "max_tokens"
+            return resultat
+
+    client = _CoupeAuPremier()
+    rapport = controler_la_couverture(client=client, variables=_passages(200), document=DOCUMENT)
+
+    assert [len(lot) for lot in client.lots] == [100, 100]
+    attendu = MAX_TOKENS_SOCLE + 100 * MAX_TOKENS_PAR_CANDIDAT
+    assert f"({attendu} jetons) : 100 passage(s) sur 200" in rapport.motif_non_executee
+    assert len(rapport.traitees) == 100

@@ -85,13 +85,31 @@ OUTIL_DESCRIPTION = (
 #: Il était fixé à 3 000 jetons quel que soit le brief — trente-quatre jetons
 #: par ligne pour les 87 candidats du dossier `f7f2fad9`, réponse tronquée.
 MAX_TOKENS_SOCLE = 1_500
-#: Un numéro de contexte coûte deux ou trois jetons ; une demande, avec son
-#: manque, une quarantaine. Seize par passage couvre un brief dont un sur trois
-#: serait une demande. Estimation, pas mesure : c'est pourquoi une réponse
-#: coupée par le budget est NOMMÉE comme telle (`stop_reason`), au lieu de
-#: passer pour des oublis du modèle.
-MAX_TOKENS_PAR_CANDIDAT = 16
+#: Ce qu'un passage coûte AU PIRE en réponse : une demande avec son manque.
+#:
+#: Il valait seize jetons, sur l'hypothèse « un passage sur trois est une
+#: demande, quarante jetons chacune ». Étude de la concurrence `a5478349`
+#: (19/12/2026) : 155 passages, 3 980 jetons de budget, réponse coupée —
+#: 93 passages classés contexte, 62 sans verdict, AUCUNE demande jugée, pour
+#: 0,14 € payés. Le brief portait quatre demandes sur dix, et un manque d'une
+#: phrase pèse plutôt soixante jetons que quarante.
+#:
+#: Une moyenne supposée ne tient pas un budget (règle 4) : on réserve le pire
+#: cas, où chaque passage est une demande insuffisamment traitée. Cela ne
+#: coûte rien de plus — la sortie se paie au jeton écrit, pas au jeton permis.
+MAX_TOKENS_PAR_CANDIDAT = 90
 MAX_TOKENS_PLAFOND = 16_000
+#: Au-delà, les passages partent en plusieurs appels : une réponse ne peut pas
+#: dépasser le plafond, et un brief de 433 passages (stratégie du 08/09/2026)
+#: n'y tient pas, quel que soit le budget par passage.
+CANDIDATS_PAR_APPEL = (MAX_TOKENS_PLAFOND - MAX_TOKENS_SOCLE) // MAX_TOKENS_PAR_CANDIDAT
+#: Combien d'appels AU PLUS. Chaque appel relit l'étude entière au plein tarif,
+#: et ce coût s'inscrit sans passer par le plafond du dossier
+#: (`cost.record_additional_cost`) : sans borne, un brief de 5 000 passages
+#: ferait trente-deux relectures. Trois couvrent le plus long brief observé
+#: (433 passages, stratégie du 08/09/2026) ; au-delà, les passages restants
+#: sont nommés « non examinés », jamais jugés à l'aveugle (règle 1).
+MAX_APPELS = 3
 
 #: Au-delà de cette part de candidats sans verdict, la passe ne conclut pas.
 #: En dessous, les manquants sont nommés à part : un oubli ponctuel du modèle
@@ -454,8 +472,9 @@ _SYSTEME = (
     "cherche à percer. La question est « le lecteur repart-il avec sa "
     "réponse ? », pas « le mot apparaît-il ? ».\n"
     "\n"
-    "Hors `oui`, `manque` dit ce qu'il faudrait ajouter, en une phrase "
-    "utilisable par le rédacteur. « Insuffisant » n'aide personne.\n"
+    "Hors `oui`, `manque` dit ce qu'il faudrait ajouter, en UNE phrase de "
+    "vingt-cinq mots au plus, utilisable par le rédacteur. « Insuffisant » "
+    "n'aide personne.\n"
     "\n"
     "Réponds en deux listes : `contexte`, les numéros qui ne demandent rien ; "
     "`demandes`, un verdict {n, statut, manque} par demande. CHAQUE numéro doit "
@@ -490,39 +509,58 @@ def controler_la_couverture(
         rapport.motif_non_executee = "document vide : rien à relire"
         return rapport
 
-    liste = "\n".join(f"{c.numero}. [{c.champ}] {c.texte}" for c in candidats)
-    prompt = (
-        f"BRIEF DU CLIENT, PASSAGE PAR PASSAGE :\n{liste}\n\n"
-        f"ÉTUDE PRODUITE :\n{document}\n\n"
-        f"Rends un verdict pour CHACUN des {len(candidats)} numéros, sans en "
-        "omettre."
-    )
-    budget = min(
-        MAX_TOKENS_PLAFOND,
-        MAX_TOKENS_SOCLE + MAX_TOKENS_PAR_CANDIDAT * len(candidats),
-    )
-
-    try:
-        resultat = client.complete_structured(
-            system=_SYSTEME,
-            prompt=prompt,
-            outil_nom=OUTIL_NOM,
-            outil_description=OUTIL_DESCRIPTION,
-            schema=RapportDuModele.model_json_schema(),
-            max_tokens=budget,
+    par_numero: dict[int, Reponse] = {}
+    contexte: set[int] = set()
+    appels = min(MAX_APPELS, -(-len(candidats) // CANDIDATS_PAR_APPEL))
+    examines = candidats[: appels * CANDIDATS_PAR_APPEL]
+    # Des lots ÉGAUX : 162 passages donnent deux appels de 81, pas un appel de
+    # 161 et une relecture entière de l'étude pour le dernier passage.
+    taille = -(-len(examines) // appels)
+    panne = ""
+    #: Le budget du lot COUPÉ, pas celui du dernier lot joué.
+    budget_coupe = 0
+    for debut in range(0, len(examines), taille):
+        lot = examines[debut : debut + taille]
+        liste = "\n".join(f"{c.numero}. [{c.champ}] {c.texte}" for c in lot)
+        prompt = (
+            f"BRIEF DU CLIENT, PASSAGE PAR PASSAGE :\n{liste}\n\n"
+            f"ÉTUDE PRODUITE :\n{document}\n\n"
+            f"Rends un verdict pour CHACUN des {len(lot)} numéros, sans en "
+            "omettre."
         )
-        # AVANT la validation : une réponse que le schéma refuse a été payée.
-        rapport.input_tokens = int(getattr(resultat, "input_tokens", 0) or 0)
-        rapport.output_tokens = int(getattr(resultat, "output_tokens", 0) or 0)
-        rapport.modele = str(getattr(resultat, "model", "") or "")
-        rendu = RapportDuModele.model_validate(dict(resultat.payload))
-    except Exception as erreur:  # noqa: BLE001 — une panne ici ne tue pas l'étude
-        _log.exception("Contrôle de couverture impossible")
-        rapport.motif_non_executee = f"{type(erreur).__name__} : {erreur}"
-        return rapport
-
-    par_numero = {r.n: r for r in rendu.demandes}
-    contexte = set(rendu.contexte)
+        budget = min(
+            MAX_TOKENS_PLAFOND,
+            MAX_TOKENS_SOCLE + MAX_TOKENS_PAR_CANDIDAT * len(lot),
+        )
+        try:
+            resultat = client.complete_structured(
+                system=_SYSTEME,
+                prompt=prompt,
+                outil_nom=OUTIL_NOM,
+                outil_description=OUTIL_DESCRIPTION,
+                schema=RapportDuModele.model_json_schema(),
+                max_tokens=budget,
+            )
+            # AVANT la validation : une réponse que le schéma refuse a été
+            # payée. Cumulé : chaque lot est un appel de plus.
+            rapport.input_tokens += int(getattr(resultat, "input_tokens", 0) or 0)
+            rapport.output_tokens += int(getattr(resultat, "output_tokens", 0) or 0)
+            rapport.modele = str(getattr(resultat, "model", "") or "") or rapport.modele
+            rendu = RapportDuModele.model_validate(dict(resultat.payload))
+        except Exception as erreur:  # noqa: BLE001 — une panne ici ne tue pas l'étude
+            _log.exception("Contrôle de couverture impossible")
+            # On SORT de la boucle, pas de la fonction : les verdicts des lots
+            # précédents ont été rendus et payés, ils restent au rapport. Les
+            # passages non joués seront nommés « non examinés » plus bas.
+            panne = f"{type(erreur).__name__} : {erreur}"
+            break
+        # Un lot ne répond que de SES numéros : un verdict rendu sur un numéro
+        # qu'on ne lui a pas montré n'a rien lu.
+        du_lot = {c.numero for c in lot}
+        par_numero.update({r.n: r for r in rendu.demandes if r.n in du_lot})
+        contexte.update(n for n in rendu.contexte if n in du_lot)
+        if str(getattr(resultat, "stop_reason", "") or "") == "max_tokens":
+            budget_coupe = budget_coupe or budget
 
     for candidat in candidats:
         reponse = par_numero.get(candidat.numero)
@@ -540,16 +578,25 @@ def controler_la_couverture(
             # verdict que personne n'a rendu.
             rapport.non_examinees.append(candidat.texte)
 
-    coupee = str(getattr(resultat, "stop_reason", "") or "") == "max_tokens"
     part = len(rapport.non_examinees) / len(candidats)
-    if coupee and rapport.non_examinees:
+    if panne:
+        rapport.motif_non_executee = panne
+        return rapport
+    if budget_coupe and rapport.non_examinees:
         # Le vrai motif, quand c'est lui. Sans ce test, une réponse coupée par
         # le budget se lisait « N passages non examinés » — comme si le modèle
         # les avait oubliés, et on aurait cherché la cause au mauvais endroit.
         rapport.motif_non_executee = (
-            f"réponse coupée par le budget ({budget} jetons) : "
+            f"réponse coupée par le budget ({budget_coupe} jetons) : "
             f"{len(rapport.non_examinees)} passage(s) sur {len(candidats)} "
             "sans verdict"
+        )
+        return rapport
+    hors_limite = len(candidats) - len(examines)
+    if hors_limite and part > PART_NON_EXAMINEE_MAX:
+        rapport.motif_non_executee = (
+            f"brief trop long pour {MAX_APPELS} appels : {hors_limite} passage(s) "
+            f"sur {len(candidats)} jamais présenté(s) au contrôle"
         )
         return rapport
     if part > PART_NON_EXAMINEE_MAX:
