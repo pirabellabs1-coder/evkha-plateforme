@@ -302,7 +302,7 @@ def juger(job: GenerationJob, *, client: Any) -> Verdict | None:
     doit pas le confondre avec « rien à signaler » (règle 1). Une liste vide
     rendue par le relecteur, elle, est un verdict.
     """
-    from .cost import record_additional_cost  # noqa: PLC0415
+    from .cost import POSTE_COHERENCE, record_additional_cost  # noqa: PLC0415
 
     releve = _relever(job)
     passages = releve.passages
@@ -328,6 +328,7 @@ def juger(job: GenerationJob, *, client: Any) -> Verdict | None:
         input_tokens=int(getattr(resultat, "input_tokens", 0) or 0),
         output_tokens=int(getattr(resultat, "output_tokens", 0) or 0),
         model=str(getattr(resultat, "model", "") or "") or None,
+        poste=POSTE_COHERENCE,
     )
     reponse = resultat.payload if isinstance(resultat.payload, dict) else {}
     brutes = reponse.get("contradictions")

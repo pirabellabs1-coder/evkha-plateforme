@@ -244,7 +244,7 @@ def juger_et_retoucher(
     """
     from .chapitres.runner import payload_vers_markdown  # noqa: PLC0415
     from .chapitres.schema import ChapitrePayload  # noqa: PLC0415
-    from .cost import record_additional_cost  # noqa: PLC0415
+    from .cost import POSTE_RETOUCHE, record_additional_cost  # noqa: PLC0415
 
     proposition = proposer(
         chapter.payload, motifs,
@@ -255,6 +255,7 @@ def juger_et_retoucher(
         input_tokens=proposition.input_tokens,
         output_tokens=proposition.output_tokens,
         model=proposition.model or None,
+        poste=POSTE_RETOUCHE,
     )
     if proposition.payload is None:
         return Retouche(hors_sujet=proposition.hors_sujet)

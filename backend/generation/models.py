@@ -101,6 +101,10 @@ class GenerationJob(UUIDModel):
     #: chapitres l'ont reçue. Vide tant qu'elle n'est pas construite, et pour
     #: tout dossier sans `memoire_active`.
     memoire_etude = models.JSONField(default=dict, blank=True)
+    #: Où l'argent du dossier est parti, poste par poste, en euros
+    #: (`generation.cost.inscrire_au_poste`). Vide pour un dossier antérieur
+    #: au 19/12/2026 : son coût n'existe que rangé par chapitre.
+    depenses_par_poste = models.JSONField(default=dict, blank=True)
     error_message = models.TextField(blank=True)
     started_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)

@@ -48,7 +48,25 @@ def test_haiku_ne_fait_plus_planter_le_calcul() -> None:
     assert _cout("claude-haiku-4-5") == Decimal("5.4000")
 
 
-def test_un_alias_ou_une_version_inconnue_prend_le_plus_cher_de_sa_famille() -> None:
-    """Contre-épreuve : on ne sous-estime jamais — « claude-sonnet » reste au tarif le plus haut."""
-    assert _cout("claude-sonnet") == Decimal("16.2000")
+def test_une_version_inconnue_prend_le_plus_cher_de_sa_famille() -> None:
+    """Contre-épreuve : on ne sous-estime jamais ce qu'on ne sait pas nommer."""
     assert _cout("claude-sonnet-9") == Decimal("16.2000")
+
+
+def test_un_alias_suit_le_modele_que_le_client_appelle_sous_ce_nom() -> None:
+    """Le client rend l'ALIAS dans `resultat.model`, et c'est lui qu'on tarifait.
+
+    Relecture du 19/12/2026 : retouches, CHECK de bloc, répartition, recherche
+    passaient « claude-sonnet » au tarif — lu comme une version inconnue, donc
+    au plus cher de la famille : 3 $/15 $ pour des appels faits sur
+    `claude-sonnet-5` à 2 $/10 $.
+    """
+    with override_settings(EVKHA_ANTHROPIC_MODEL_ID="claude-sonnet-5"):
+        assert _cout("claude-sonnet") == Decimal("10.8000")
+        # Le réglage commande TOUS les alias : c'est lui que le client appelle.
+        assert _cout("claude-opus") == Decimal("10.8000")
+    with override_settings(EVKHA_ANTHROPIC_MODEL_ID="claude-opus-4-7"):
+        assert _cout("claude-sonnet") == Decimal("27.0000")
+    # Sans réglage, la table du client : l'alias vaut le modèle qu'elle nomme.
+    with override_settings(EVKHA_ANTHROPIC_MODEL_ID=""):
+        assert _cout("claude-opus") == Decimal("21.6000")

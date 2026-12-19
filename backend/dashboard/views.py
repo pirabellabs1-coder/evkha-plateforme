@@ -748,6 +748,11 @@ def job_detail(request: HttpRequest, job_id: str) -> JsonResponse:
             "prompt_key": c.prompt_key,
             "status": c.status,
             "cost_eur": str(c.cost_eur),
+            # Ce que les tentatives REFUSÉES de ce chapitre ont coûté : en
+            # base depuis le 08/08/2026, jamais montré. Le total du dossier le
+            # compte ; sans cette ligne, l'écart entre le total et la somme
+            # des chapitres ne s'expliquait pas.
+            "cost_perdu_eur": str(c.cost_perdu_eur),
             "input_tokens": c.input_tokens,
             "output_tokens": c.output_tokens,
             "retry_count": c.retry_count,
@@ -801,6 +806,19 @@ def job_detail(request: HttpRequest, job_id: str) -> JsonResponse:
     # réécrire. L'étape existait dans le pipeline sans exister à l'écran :
     # « on doit voir l'agent contrôleur ici » (12/09/2026).
     data["controle_final"] = job.controle_final or None
+    # Où l'argent est parti. `depense_non_ventilee` dit ce qu'aucun poste ne
+    # porte : le coût entier pour un dossier d'avant la ventilation, zéro
+    # depuis — un écart qui se lit, au lieu d'une ventilation supposée
+    # complète (règle 1).
+    from generation.cost import depense_non_ventilee  # noqa: PLC0415
+    from generation.models import SocleDonnees  # noqa: PLC0415
+
+    data["depenses_par_poste"] = job.depenses_par_poste or {}
+    data["depense_non_ventilee_eur"] = str(depense_non_ventilee(job))
+    data["socle_cost_eur"] = str(
+        SocleDonnees.objects.filter(job=job).values_list("cost_eur", flat=True).first()
+        or 0
+    )
     # Ce que la génération a lu des documents déposés — et ce qu'elle n'a pas
     # lu, avec la raison. Le texte lui-même ne sort pas : l'écran dit QUOI a
     # été lu, pas le bilan du client.

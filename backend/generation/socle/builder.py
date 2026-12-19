@@ -91,9 +91,17 @@ MAX_TENTATIVES = 3
 class SocleGenerationError(RuntimeError):
     """La passe 1 n'a pas produit de socle recevable après toutes les tentatives."""
 
-    def __init__(self, motifs: list[str], tentatives: int) -> None:
+    def __init__(
+        self,
+        motifs: list[str],
+        tentatives: int,
+        consommation: dict[str, int] | None = None,
+    ) -> None:
         self.motifs = motifs
         self.tentatives = tentatives
+        #: Ce que les tentatives refusées ont consommé : elles sont facturées
+        #: comme les autres, et rien ne les inscrivait (relecture du 19/12/2026).
+        self.consommation = consommation or {"input_tokens": 0, "output_tokens": 0}
         super().__init__(
             f"Socle non recevable après {tentatives} tentative(s) : " + " ; ".join(motifs)
         )
@@ -470,4 +478,4 @@ def produire_socle(
             tentative, MAX_TENTATIVES, " ; ".join(motifs[:5]),
         )
 
-    raise SocleGenerationError(motifs, MAX_TENTATIVES)
+    raise SocleGenerationError(motifs, MAX_TENTATIVES, consommation)

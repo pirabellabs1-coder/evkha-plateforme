@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from decimal import Decimal
 from typing import Any
 
 from django.conf import settings
@@ -170,6 +171,19 @@ def etablir_socle(
         return existant
 
     version = (existant.version + 1) if existant is not None else 1
+    # Ce qu'un socle précédent — refusé, ou régénéré — a déjà coûté. Anthropic
+    # l'a facturé : le remplacer par le coût du nouveau le ferait disparaître
+    # du total, donc du plafond.
+    deja_paye = existant.cost_eur if existant is not None else Decimal("0")
+    entree_deja = existant.input_tokens if existant is not None else 0
+    sortie_deja = existant.output_tokens if existant is not None else 0
+
+    from ..cost import (  # noqa: PLC0415 — évite un cycle
+        POSTE_SOCLE,
+        POSTE_VERIFICATION_DU_SOCLE,
+        estimate_call_cost_eur,
+        inscrire_au_poste,
+    )
 
     try:
         socle, consommation, tentatives = produire_socle(
@@ -185,16 +199,24 @@ def etablir_socle(
             chiffres_herites=chiffres_du_livrable_precedent(job),
         )
     except SocleGenerationError as erreur:
-        enregistrement, _ = SocleDonnees.objects.update_or_create(
-            job=job,
-            defaults={
-                "version": version,
-                "statut": SocleStatut.INVALIDE,
-                "motifs_rejet": erreur.motifs,
-                "tentatives": erreur.tentatives,
-                "contenu": {},
-            },
+        perdu = estimate_call_cost_eur(
+            erreur.consommation["input_tokens"], erreur.consommation["output_tokens"]
         )
+        with transaction.atomic():
+            enregistrement, _ = SocleDonnees.objects.update_or_create(
+                job=job,
+                defaults={
+                    "version": version,
+                    "statut": SocleStatut.INVALIDE,
+                    "motifs_rejet": erreur.motifs,
+                    "tentatives": erreur.tentatives,
+                    "contenu": {},
+                    "input_tokens": entree_deja + erreur.consommation["input_tokens"],
+                    "output_tokens": sortie_deja + erreur.consommation["output_tokens"],
+                    "cost_eur": deja_paye + perdu,
+                },
+            )
+            inscrire_au_poste(job, POSTE_SOCLE, perdu)
         raise
 
     # ── Vérification AVANT verrouillage ──────────────────────────────────────
@@ -237,11 +259,18 @@ def etablir_socle(
         )
     _journaliser_les_calculs(job, calculees, contradictions)
 
-    from ..cost import estimate_call_cost_eur  # noqa: PLC0415 — évite un cycle
-
-    cout = estimate_call_cost_eur(
+    cout_du_socle = estimate_call_cost_eur(
         consommation["input_tokens"], consommation["output_tokens"]
     )
+    # La vérification est un appel du socle : elle lit le brief de recherche
+    # entier et les documents du client. Son coût n'était compté nulle part —
+    # ni ici, ni sur un chapitre. Il rejoint celui du socle, qui est le seul
+    # endroit que `current_job_cost_eur` lit avant le premier chapitre.
+    cout_de_la_verification = estimate_call_cost_eur(
+        rapport_verif.input_tokens, rapport_verif.output_tokens,
+        rapport_verif.modele or None,
+    )
+    cout = cout_du_socle + cout_de_la_verification
 
     with transaction.atomic():
         enregistrement, _ = SocleDonnees.objects.update_or_create(
@@ -254,11 +283,17 @@ def etablir_socle(
                 "tentatives": tentatives,
                 "corrige_manuellement": False,
                 "valide_at": timezone.now(),
-                "input_tokens": consommation["input_tokens"],
-                "output_tokens": consommation["output_tokens"],
-                "cost_eur": cout,
+                "input_tokens": (
+                    entree_deja + consommation["input_tokens"] + rapport_verif.input_tokens
+                ),
+                "output_tokens": (
+                    sortie_deja + consommation["output_tokens"] + rapport_verif.output_tokens
+                ),
+                "cost_eur": deja_paye + cout,
             },
         )
+        inscrire_au_poste(job, POSTE_SOCLE, cout_du_socle)
+        inscrire_au_poste(job, POSTE_VERIFICATION_DU_SOCLE, cout_de_la_verification)
 
         GenerationJob.objects.filter(pk=job.pk).update(
             total_cost_eur=job.total_cost_eur + cout

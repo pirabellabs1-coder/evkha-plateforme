@@ -342,10 +342,12 @@ def test_le_cout_du_check_est_enregistre(em_job: GenerationJob) -> None:
 
     chapitre.refresh_from_db()
     em_job.refresh_from_db()
-    # 6000 tok in x 0,0000027 + 2000 tok out x 0,0000135 = 0,0432 EUR
-    assert chapitre.cost_eur == Decimal("0.0432")
+    # 6000 jetons lus x 0,0000018 + 2000 jetons écrits x 0,000009 = 0,0288 EUR
+    # « claude-sonnet » est un ALIAS : compté au tarif du modèle que le client
+    # appelle sous ce nom (claude-sonnet-5, 2 $ / 10 $), plus au plus cher.
+    assert chapitre.cost_eur == Decimal("0.0288")
     assert chapitre.input_tokens == 6000
-    assert em_job.total_cost_eur == Decimal("0.0432")
+    assert em_job.total_cost_eur == Decimal("0.0288")
 
 
 @pytest.mark.django_db
@@ -390,7 +392,7 @@ def test_le_second_appel_de_secours_sadditionne(em_job: GenerationJob) -> None:
     assert len(client.appels) == 2
     chapitre = em_job.chapters.get(chapter_number=2)
     assert chapitre.input_tokens == 12000
-    assert chapitre.cost_eur == Decimal("0.0864")
+    assert chapitre.cost_eur == Decimal("0.0576")
 
 
 @pytest.mark.django_db

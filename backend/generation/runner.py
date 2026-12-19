@@ -310,13 +310,14 @@ def _repartir_ou_dire_pourquoi(
     # dossier, pas d'un chapitre. Tous les essais, réussis ou non.
     porteur = job.chapters.order_by("chapter_number").first()
     if porteur is not None:
-        from .cost import record_additional_cost  # noqa: PLC0415
+        from .cost import POSTE_REPARTITION, record_additional_cost  # noqa: PLC0415
 
         record_additional_cost(
             chapter=porteur,
             input_tokens=repartition.input_tokens,
             output_tokens=repartition.output_tokens,
             model=repartition.modele or None,
+            poste=POSTE_REPARTITION,
         )
 
     if not repartition.executee:

@@ -157,6 +157,12 @@ class RapportCouverture:
     ecartees_comme_contexte: int = 0
     passe_executee: bool = False
     motif_non_executee: str = ""
+    #: Ce que l'appel a consommé, que la passe ait abouti ou non. Le contrôle
+    #: relit l'étude ENTIÈRE : c'est l'un des plus gros appels du dossier, et
+    #: il n'était inscrit nulle part jusqu'au 19/12/2026.
+    input_tokens: int = 0
+    output_tokens: int = 0
+    modele: str = ""
 
     @property
     def toutes_traitees(self) -> bool:
@@ -505,6 +511,10 @@ def controler_la_couverture(
             schema=RapportDuModele.model_json_schema(),
             max_tokens=budget,
         )
+        # AVANT la validation : une réponse que le schéma refuse a été payée.
+        rapport.input_tokens = int(getattr(resultat, "input_tokens", 0) or 0)
+        rapport.output_tokens = int(getattr(resultat, "output_tokens", 0) or 0)
+        rapport.modele = str(getattr(resultat, "model", "") or "")
         rendu = RapportDuModele.model_validate(dict(resultat.payload))
     except Exception as erreur:  # noqa: BLE001 — une panne ici ne tue pas l'étude
         _log.exception("Contrôle de couverture impossible")

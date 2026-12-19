@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
+from typing import Any
 
 from celery import shared_task
 from django.core.cache import cache
@@ -240,6 +241,28 @@ def livrer_les_dossiers_oublies() -> int:
     return len(oublies)
 
 
+def _compter_la_couverture(job: GenerationJob, rapport: Any) -> None:
+    """Inscrit au dossier ce que le contrôle de couverture a coûté.
+
+    Le contrôle relit l'étude entière : sur une étude de marché, c'est l'un
+    des plus gros appels du dossier. Il n'était compté nulle part — ni au
+    total, ni sous le plafond (mesure du 19/12/2026). Rattaché au DERNIER
+    chapitre, parce que le total du dossier se calcule depuis les chapitres.
+    """
+    from .cost import POSTE_COUVERTURE, record_additional_cost  # noqa: PLC0415
+
+    porteur = job.chapters.order_by("-chapter_number").first()
+    if porteur is None:
+        return
+    record_additional_cost(
+        chapter=porteur,
+        input_tokens=int(getattr(rapport, "input_tokens", 0) or 0),
+        output_tokens=int(getattr(rapport, "output_tokens", 0) or 0),
+        model=str(getattr(rapport, "modele", "") or "") or None,
+        poste=POSTE_COUVERTURE,
+    )
+
+
 def _controler_les_demandes_du_client(job: GenerationJob) -> None:
     """Relit le brief du client et dit ce qui n'a pas reçu de réponse.
 
@@ -269,6 +292,15 @@ def _controler_les_demandes_du_client(job: GenerationJob) -> None:
         rapport = controler_la_couverture(
             client=get_claude_client(), variables=variables, document=texte
         )
+        # Compté à part : une panne du COMPTE ne doit pas faire perdre le
+        # rapport de couverture, dont l'appel a abouti et qui se lit plus bas.
+        try:
+            _compter_la_couverture(job, rapport)
+        except Exception:  # noqa: BLE001
+            import logging  # noqa: PLC0415
+            logging.getLogger(__name__).exception(
+                "Coût du contrôle de couverture non inscrit pour le job %s", job.id
+            )
     except Exception:  # noqa: BLE001 — un contrôle ne fait pas échouer l'étude
         import logging  # noqa: PLC0415
         logging.getLogger(__name__).exception(

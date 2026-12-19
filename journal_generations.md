@@ -840,8 +840,22 @@ vérifié sur un dossier réel.
   3. rien n'enregistrait ce que fait le correcteur, tour par tour : la cause d'une note restée ouverte ne se lit pas ;
   4. la même affirmation fausse — « 8,2 % par an, un rythme supérieur à celui du marché mondial (9,5 %) » — reste trois fois aux chapitres 2 et 3 alors que le chapitre 7 dit l'inverse : aucun contrôle ne lit le document d'un chapitre à l'autre ;
   5. l'étude de marché dépasse toujours son plafond de rédaction (11,79 € pour 9,50 €).
-- **Correctifs en code, non déployés à cette date** : le correcteur passe avant la reprise d'un chapitre refusé, et le chapitre retouché repasse ses contrôles (1) ; la retouche se paie sur la part de l'enveloppe de correction (2) ; l'incident porte la trace des tours (3) ; contrôle de cohérence entre chapitres au début de la relecture finale (4). Le défaut 5 n'est pas traité.
+- **Correctifs en code, déployés le 18/12/2026 au soir (`b1e0fac`), sans génération réelle depuis** : le correcteur passe avant la reprise d'un chapitre refusé, et le chapitre retouché repasse ses contrôles (1) ; la retouche se paie sur la part de l'enveloppe de correction (2) ; l'incident porte la trace des tours (3) ; contrôle de cohérence entre chapitres au début de la relecture finale (4). Le défaut 5 n'est pas traité — voir la mesure du 19/12/2026 ci-dessous : il était mal nommé.
 - **Verdict** : **discard**. Le document n'est pas meilleur que `f104f4d0` : bloqué, amputé d'un chapitre, au même prix.
+
+## 2026-12-19 — Mesure du corpus : où part l'argent d'un dossier (aucune génération)
+
+- **Ce qui était cherché** : le défaut 5 de `a9a5b565`, « l'étude de marché dépasse son plafond de rédaction ». Mesure sur les 26 dossiers produits depuis le 02/11/2026, par le tableau de bord, sans rien générer.
+- **Le défaut était mal nommé** : 11,79 € tient sous le plafond total de 12,00 € (9,50 € de rédaction + 2,50 € d'enveloppe de correction). Ce qui est vrai : les dix études de marché finissent toutes « budget du dossier épuisé », et la rédaction seule coûte 9,3 à 9,7 € (`3253093a`, `43f32a49`, `5b788e2e`, `ea8270b1` : aucune réécriture).
+- **Trois trous dans le grand livre, trouvés en cherchant** :
+  1. les appels structurés (socle, chapitres, retouches) ne comptaient ni les lectures ni les écritures du cache : 0,30 € médian oublié sur l'étude de marché (3 %), 0,60 € sur l'étude de la concurrence (15 %), 0,56 € sur la stratégie (un seul dossier), 1,28 € sur le business plan (25 %, jusqu'à 1,55 €) ;
+  2. la vérification du socle et le contrôle de couverture des demandes n'étaient inscrits nulle part ;
+  3. une inscription faite sur une copie périmée du chapitre écrasait le coût déjà inscrit — le CHECK INITIAL effaçait la rédaction de la fiche projet. Trouvé par le rapprochement des postes sur la doublure (écart de 0,04 € sur 0,69 €) ; l'ampleur en production n'est pas mesurable après coup.
+  4. (relecture) les appels dont le client rend l'ALIAS « claude-sonnet » — retouches, CHECK de bloc, répartition, recherche — étaient comptés au tarif le plus cher de la famille (3 $/15 $ au lieu de 2 $/10 $) : sur ces postes le coût était SURESTIMÉ de 50 % ; et les tentatives d'un socle refusé n'étaient inscrites nulle part.
+- **Ce que la mesure ne dit pas** : quel poste coûte le plus dans une étude de marché. Le coût n'existait que rangé par chapitre ; une étude lit 2,0 à 2,9 millions de jetons contre 0,9 à 1,3 million pour un business plan du même nombre de chapitres, et rien ne permettait de dire sur quoi.
+- **Correctifs en code** : cache compté (`integrations/claude.py`), deux appels inscrits, addition faite en base (`cost._ajouter_au_chapitre`), ventilation par poste (`GenerationJob.depenses_par_poste`, migration 0020) affichée au tableau de bord avec l'écart non ventilé.
+- **Conséquence à décider** : le coût affiché monte de ce qui était oublié, donc chaque dossier atteint son plafond plus tôt. Les plafonds sont une décision de l'exploitant.
+- **Verdict** : **blocked** — la ventilation ne se lira que sur le prochain dossier réel.
 
 ## Règles de tenue du journal
 

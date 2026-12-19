@@ -6,9 +6,17 @@ from contextvars import ContextVar
 from decimal import ROUND_CEILING, Decimal
 
 from django.conf import settings
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
 
 from catalog.models import DeliverableType
-from integrations.claude import _MAX_CONTINUATIONS, _provision_reflexion
+from integrations.claude import (
+    _ANTHROPIC_MODEL_IDS,
+    _MAX_CONTINUATIONS,
+    _provision_reflexion,
+    _resolve_anthropic_model_id,
+)
 from monitoring.models import IncidentSeverity, OperationalIncident
 
 from .models import ChapterGeneration, ChapterStatus, GenerationJob, SocleDonnees
@@ -94,8 +102,19 @@ def _pricing(model: str | None) -> tuple[Decimal, Decimal]:
     for modele in sorted(MODEL_PRICING_EUR, key=len, reverse=True):
         if key == modele or key.startswith(modele + "-"):
             return MODEL_PRICING_EUR[modele]
-    # Alias (« claude-sonnet ») ou version inconnue : le tarif le PLUS CHER de
-    # la famille, pour ne jamais sous-estimer le cout reel.
+    # Un ALIAS que le client connaît (« claude-sonnet ») : le tarif du modèle
+    # qu'il APPELLE sous ce nom, résolu par la fonction même qui fait l'appel
+    # (règle 5). Le client rend l'alias dans `resultat.model` ; le lire comme
+    # « version inconnue » comptait retouches, CHECK de bloc, répartition et
+    # recherche au tarif le plus cher de la famille — 3 $/15 $ pour un appel
+    # facturé 2 $/10 $ (relecture du 19/12/2026).
+    if key in _ANTHROPIC_MODEL_IDS:
+        appele = _resolve_anthropic_model_id(key).lower()
+        for modele in sorted(MODEL_PRICING_EUR, key=len, reverse=True):
+            if appele == modele or appele.startswith(modele + "-"):
+                return MODEL_PRICING_EUR[modele]
+    # Version inconnue : le tarif le PLUS CHER de la famille, pour ne jamais
+    # sous-estimer le cout reel.
     for family in ("opus", "sonnet", "haiku"):
         if family in key:
             return max(t for m, t in MODEL_PRICING_EUR.items() if family in m)
@@ -110,6 +129,140 @@ def estimate_call_cost_eur(
     input_eur, output_eur = _pricing(model)
     cost = (Decimal(input_tokens) * input_eur) + (Decimal(output_tokens) * output_eur)
     return cost.quantize(Decimal("0.0001"))
+
+
+#: LES POSTES DE DÉPENSE d'un dossier — où part l'argent, et non seulement
+#: combien.
+#:
+#: ## Le défaut, mesuré le 19/12/2026
+#:
+#: Dix études de marché de suite ont fini « budget du dossier épuisé », et rien
+#: ne disait sur quoi. Le coût n'existait que rangé par CHAPITRE, où se mêlent
+#: la rédaction, les CHECK du bloc, les retouches et les réécritures de la
+#: relecture finale ; la recherche web était fondue dans la fiche projet ; le
+#: socle et les tentatives refusées n'apparaissaient que par soustraction.
+#: Chercher le poste qui coûte revenait à deviner — et en cherchant, on a
+#: trouvé deux appels payants que rien ne comptait (vérification du socle,
+#: couverture des demandes) : un grand livre sans postes ne voit pas ce qui lui
+#: manque.
+#:
+#: Chaque coût inscrit porte désormais son poste (`inscrire_au_poste`). La
+#: somme des postes EST le coût du dossier ; l'écart éventuel se lit
+#: (`depense_non_ventilee`) au lieu de se supposer nul (règle 1).
+POSTE_RECHERCHE = "recherche_web"
+POSTE_SOCLE = "socle"
+POSTE_VERIFICATION_DU_SOCLE = "verification_du_socle"
+POSTE_REPARTITION = "repartition_des_demandes"
+POSTE_REDACTION = "redaction"
+POSTE_TENTATIVE_REFUSEE = "tentatives_refusees"
+POSTE_CHECK_DE_BLOC = "check_de_bloc"
+POSTE_RETOUCHE = "retouche"
+POSTE_COHERENCE = "coherence_entre_chapitres"
+POSTE_COUVERTURE = "couverture_des_demandes"
+POSTE_REPARATION_QA = "reparation_qa"
+POSTE_AUTRE = "autre_controle"
+#: Ce qui est dépensé pendant la relecture finale, sur son enveloppe : le même
+#: poste, rangé à part. « La rédaction a-t-elle tenu sous son plafond ? » se
+#: lit alors d'un coup d'œil.
+PREFIXE_RELECTURE_FINALE = "relecture_finale/"
+
+
+def inscrire_au_poste(job: GenerationJob, poste: str, montant: Decimal) -> None:
+    """Ajoute `montant` au poste, dans la ventilation du dossier."""
+    if montant <= 0:
+        return
+    cle = (
+        PREFIXE_RELECTURE_FINALE + poste
+        if _CORRECTION_EN_COURS.get() == str(job.id)
+        else poste
+    )
+    with transaction.atomic():
+        ligne = (
+            GenerationJob.objects.select_for_update()
+            .filter(pk=job.pk)
+            .values_list("depenses_par_poste", flat=True)
+            .first()
+        )
+        ventilation = dict(ligne) if isinstance(ligne, dict) else {}
+        ventilation[cle] = str(_montant_lu(ventilation.get(cle)) + montant)
+        GenerationJob.objects.filter(pk=job.pk).update(depenses_par_poste=ventilation)
+
+
+def _montant_lu(valeur: object) -> Decimal:
+    """Un montant de la ventilation, ou zéro s'il est illisible.
+
+    La ventilation est un compte RENDU : une valeur abîmée ne doit pas faire
+    tomber l'inscription d'un coût déjà facturé — dans la transaction d'un
+    chapitre, elle annulerait le chapitre, qui serait réécrit et repayé. La
+    valeur illisible repart de zéro, et l'écart se lit dans
+    `depense_non_ventilee`.
+    """
+    try:
+        montant = Decimal(str(valeur))
+    except ArithmeticError:
+        return Decimal("0")
+    return montant if montant.is_finite() else Decimal("0")
+
+
+def depense_non_ventilee(job: GenerationJob) -> Decimal:
+    """Ce que le dossier a coûté et qu'aucun poste ne porte.
+
+    Zéro pour un dossier produit depuis la ventilation. Le coût entier pour un
+    dossier antérieur — dit tel quel, jamais présenté comme une ventilation
+    vide.
+    """
+    ventilation = (
+        GenerationJob.objects.filter(pk=job.pk)
+        .values_list("depenses_par_poste", flat=True)
+        .first()
+    )
+    if not isinstance(ventilation, dict):
+        ventilation = {}
+    ventile = sum((_montant_lu(v) for v in ventilation.values()), Decimal("0"))
+    return current_job_cost_eur(job) - ventile
+
+
+_CHAMPS_DE_COUT = (
+    "cost_eur", "cost_perdu_eur", "input_tokens", "output_tokens",
+    "cache_write_tokens", "cache_read_tokens", "updated_at",
+)
+
+
+def _ajouter_au_chapitre(
+    chapter: ChapterGeneration,
+    *,
+    cout: Decimal = Decimal("0"),
+    perdu: Decimal = Decimal("0"),
+    input_tokens: int = 0,
+    output_tokens: int = 0,
+    cache_write_tokens: int = 0,
+    cache_read_tokens: int = 0,
+) -> None:
+    """Ajoute au chapitre EN BASE, jamais à la copie que l'appelant tient.
+
+    ## Le défaut, trouvé par le rapprochement des postes (19/12/2026)
+
+    Les quatre fonctions d'inscription lisaient `chapter.cost_eur` sur
+    l'instance reçue, ajoutaient, puis enregistraient. Une instance chargée
+    AVANT qu'un autre appel n'inscrive un coût sur le même chapitre écrasait
+    donc ce coût : le CHECK INITIAL, inscrit sur la fiche projet depuis une
+    copie d'avant sa rédaction, effaçait du grand livre ce que la rédaction de
+    la fiche venait de coûter. Le total du dossier — et le plafond avec lui —
+    perdait de l'argent en route, sans erreur ni incident.
+
+    L'addition se fait désormais dans la base (`F`), et la copie de l'appelant
+    est rafraîchie : ce qu'il lira ensuite est ce qui est écrit.
+    """
+    ChapterGeneration.objects.filter(pk=chapter.pk).update(
+        cost_eur=F("cost_eur") + cout,
+        cost_perdu_eur=F("cost_perdu_eur") + perdu,
+        input_tokens=F("input_tokens") + input_tokens,
+        output_tokens=F("output_tokens") + output_tokens,
+        cache_write_tokens=F("cache_write_tokens") + cache_write_tokens,
+        cache_read_tokens=F("cache_read_tokens") + cache_read_tokens,
+        updated_at=timezone.now(),
+    )
+    chapter.refresh_from_db(fields=list(_CHAMPS_DE_COUT))
 
 
 def current_job_cost_eur(job: GenerationJob) -> Decimal:
@@ -173,10 +326,10 @@ def record_tentative_perdue(
         return Decimal("0")
 
     perdu = estimate_call_cost_eur(input_tokens, output_tokens, model)
-    chapter.cost_perdu_eur += perdu
-    chapter.save(update_fields=["cost_perdu_eur", "updated_at"])
+    _ajouter_au_chapitre(chapter, perdu=perdu)
 
     job = chapter.job
+    inscrire_au_poste(job, POSTE_TENTATIVE_REFUSEE, perdu)
     total = current_job_cost_eur(job)
     GenerationJob.objects.filter(pk=job.pk).update(total_cost_eur=total)
 
@@ -193,6 +346,7 @@ def record_chapter_cost(
     cache_write_tokens: int = 0,
     cache_read_tokens: int = 0,
     enforce: bool = True,
+    poste: str = POSTE_REDACTION,
 ) -> Decimal:
     """Enregistre le cout d'une passe de generation. **Cumulatif.**
 
@@ -213,35 +367,23 @@ def record_chapter_cost(
     dossier dont six chapitres sont regeneres pouvait depasser son plafond sans
     que rien ne le dise.
 
-    On additionne desormais des qu'une passe precedente a laisse une trace.
+    On additionne desormais TOUJOURS, et en base (voir `_ajouter_au_chapitre`).
     L'effet visible est que certains dossiers atteindront leur plafond plus
     tot : non parce qu'ils coutent plus cher qu'avant, mais parce qu'on cesse
     de sous-compter.
     """
     cost = estimate_call_cost_eur(input_tokens, output_tokens, model)
-    # `> 0` et non `is not None` : un chapitre neuf vaut zero, une passe
-    # precedente a forcement laisse un montant. C'est le seul signal disponible
-    # ici — `_generate_chapter` ne sait pas s'il regenere ou s'il ecrit.
-    reprise = chapter.cost_eur > Decimal("0")
-    chapter.input_tokens = (chapter.input_tokens + input_tokens) if reprise else input_tokens
-    chapter.output_tokens = (chapter.output_tokens + output_tokens) if reprise else output_tokens
-    chapter.cost_eur = (chapter.cost_eur + cost) if reprise else cost
-    # Les compteurs de cache suivent la MEME regle de cumul que les jetons
-    # qu'ils accompagnent. Les ecrire toujours en absolu ferait mentir le taux
-    # de succes des qu'un chapitre est repris — precisement les chapitres ou le
-    # cache travaille le plus, puisque le prompt y est deja chaud.
-    chapter.cache_write_tokens = (
-        (chapter.cache_write_tokens + cache_write_tokens) if reprise else cache_write_tokens
+    # Toujours une ADDITION, faite en base. Un chapitre neuf y vaut zéro : y
+    # ajouter revient à poser. Les compteurs de cache suivent la même règle
+    # que les jetons qu'ils accompagnent — les écrire en absolu ferait mentir
+    # le taux de succès dès qu'un chapitre est repris.
+    _ajouter_au_chapitre(
+        chapter, cout=cost, input_tokens=input_tokens, output_tokens=output_tokens,
+        cache_write_tokens=cache_write_tokens, cache_read_tokens=cache_read_tokens,
     )
-    chapter.cache_read_tokens = (
-        (chapter.cache_read_tokens + cache_read_tokens) if reprise else cache_read_tokens
-    )
-    chapter.save(update_fields=[
-        "input_tokens", "output_tokens", "cost_eur",
-        "cache_write_tokens", "cache_read_tokens", "updated_at",
-    ])
 
     job = chapter.job
+    inscrire_au_poste(job, poste, cost)
     total = current_job_cost_eur(job)
     GenerationJob.objects.filter(pk=job.pk).update(total_cost_eur=total)
 
@@ -256,8 +398,9 @@ def record_additional_cost(
     input_tokens: int,
     output_tokens: int,
     model: str | None = None,
+    poste: str = POSTE_AUTRE,
 ) -> Decimal:
-    """Ajoute au chapitre le cout d'appels IA supplementaires (reparation QA).
+    """Ajoute au chapitre le cout d'appels IA supplementaires, ranges a leur poste.
 
     §4 cadrage (suivi des couts) : TOUS les appels Claude doivent etre
     comptabilises, y compris ceux de la passe QA post-generation qui
@@ -268,12 +411,12 @@ def record_additional_cost(
     if input_tokens <= 0 and output_tokens <= 0:
         return Decimal("0")
     extra = estimate_call_cost_eur(input_tokens, output_tokens, model)
-    chapter.input_tokens += input_tokens
-    chapter.output_tokens += output_tokens
-    chapter.cost_eur += extra
-    chapter.save(update_fields=["input_tokens", "output_tokens", "cost_eur", "updated_at"])
+    _ajouter_au_chapitre(
+        chapter, cout=extra, input_tokens=input_tokens, output_tokens=output_tokens,
+    )
 
     job = chapter.job
+    inscrire_au_poste(job, poste, extra)
     GenerationJob.objects.filter(pk=job.pk).update(
         total_cost_eur=current_job_cost_eur(job)
     )
@@ -311,10 +454,10 @@ def record_recherche_web(
     montant = estimate_call_cost_eur(input_tokens, output_tokens, model) + (
         COUT_RECHERCHE_WEB_EUR * recherches
     )
-    premier.input_tokens += input_tokens
-    premier.output_tokens += output_tokens
-    premier.cost_eur += montant
-    premier.save(update_fields=["input_tokens", "output_tokens", "cost_eur", "updated_at"])
+    _ajouter_au_chapitre(
+        premier, cout=montant, input_tokens=input_tokens, output_tokens=output_tokens,
+    )
+    inscrire_au_poste(job, POSTE_RECHERCHE, montant)
     GenerationJob.objects.filter(pk=job.pk).update(
         total_cost_eur=current_job_cost_eur(job)
     )

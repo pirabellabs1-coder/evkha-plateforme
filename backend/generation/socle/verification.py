@@ -108,6 +108,13 @@ class RapportVerification:
     #: La passe a-t-elle pu interroger le modèle ?
     passe_executee: bool = False
     motif_non_executee: str = ""
+    #: Ce que l'appel a consommé, que la passe ait abouti ou non : Anthropic
+    #: facture une réponse coupée ou invalide comme une autre. Ces jetons
+    #: n'étaient inscrits NULLE PART jusqu'au 19/12/2026 — le rapport ne les
+    #: portait pas, donc `etablir_socle` ne pouvait pas les compter.
+    input_tokens: int = 0
+    output_tokens: int = 0
+    modele: str = ""
 
     @property
     def total_declassees(self) -> int:
@@ -285,6 +292,10 @@ def verifier_le_socle(
             schema=RapportDuModele.model_json_schema(),
             max_tokens=MAX_TOKENS,
         )
+        # AVANT la validation : une réponse que le schéma refuse a été payée.
+        rapport.input_tokens = int(getattr(resultat, "input_tokens", 0) or 0)
+        rapport.output_tokens = int(getattr(resultat, "output_tokens", 0) or 0)
+        rapport.modele = str(getattr(resultat, "model", "") or "")
         rendu = RapportDuModele.model_validate(dict(resultat.payload))
     except Exception as erreur:  # noqa: BLE001 — une panne ici ne tue pas l'étude
         _log.exception("Vérification du socle impossible")

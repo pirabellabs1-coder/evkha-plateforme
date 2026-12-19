@@ -917,7 +917,11 @@ def run_qa_pass(
     from integrations.claude import get_claude_client
 
     from .coherence import client_facts_as_context
-    from .cost import current_job_cost_eur, record_additional_cost
+    from .cost import (
+        POSTE_REPARATION_QA,
+        current_job_cost_eur,
+        record_additional_cost,
+    )
     from .models import ChapterStatus, GenerationJob
     from .rendering import close_dangling_html_tags
 
@@ -1007,6 +1011,7 @@ def run_qa_pass(
                         chapter=chapter,
                         input_tokens=repair_in,
                         output_tokens=repair_out,
+                        poste=POSTE_REPARATION_QA,
                     )
                 if completed != repaired:
                     # Passe règle-métier supplémentaire sur le résultat IA

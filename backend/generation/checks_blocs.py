@@ -1058,13 +1058,14 @@ def _enregistrer_cout_check(
     if porteur is None:
         return
 
-    from .cost import record_additional_cost
+    from .cost import POSTE_CHECK_DE_BLOC, record_additional_cost
 
     record_additional_cost(
         chapter=porteur,
         input_tokens=input_tokens,
         output_tokens=output_tokens,
         model=model,
+        poste=POSTE_CHECK_DE_BLOC,
     )
 
 

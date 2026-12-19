@@ -25,7 +25,11 @@ def taux_de_cache(chapitre: ChapterGeneration) -> str:
     ecrites = chapitre.cache_write_tokens
     if not lues and not ecrites:
         return "—"
-    total = chapitre.input_tokens + lues
+    # `input_tokens` est l'entrée FACTURABLE : elle porte déjà 10 % des jetons
+    # lus et 200 % des jetons écrits. On les en retire pour retrouver les
+    # jetons frais, sinon la part lue baisse sans que le cache ait changé.
+    frais = max(0, chapitre.input_tokens - lues // 10 - 2 * ecrites)
+    total = frais + lues + ecrites
     part = (100 * lues / total) if total else 0
     return f"{part:.0f} % lus (~{lues * 0.9 / 1000:.0f} k jetons évités)"
 
@@ -52,6 +56,9 @@ class GenerationJobAdmin(admin.ModelAdmin):
     list_filter = ("deliverable_type", "status")
     search_fields = ("order__systeme_order_id", "order__customer__email")
     autocomplete_fields = ("order",)
+    # Écrits par le moteur de coût, jamais à la main : un formulaire ouvert
+    # pendant une génération les réécrirait depuis une valeur périmée.
+    readonly_fields = ("total_cost_eur", "depenses_par_poste")
     inlines = (ChapterGenerationInline, CoherenceFactInline)
 
 

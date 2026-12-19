@@ -763,7 +763,7 @@ class AnthropicClaudeClient:
             content="".join(content_parts),
             input_tokens=total_input,
             output_tokens=total_output,
-            model=effective_alias,  # modele reel utilise (peut etre surcharge)
+            model=effective_alias,  # l'ALIAS demande ; `cost._pricing` le resout
             stop_reason=stop_reason,
             cache_creation_input_tokens=total_cache_write,
             cache_read_input_tokens=total_cache_read,
@@ -884,19 +884,25 @@ class AnthropicClaudeClient:
                 charge = sans_enveloppe(dict(brut), schema) if isinstance(brut, dict) else {}
                 break
 
-        usage = getattr(message, "usage", None)
+        # L'entrée FACTURABLE, cache compris — le même calcul que `complete()`
+        # (`_usage_totaux`, règle 5). Ce retour lisait `usage.input_tokens`
+        # seul, qui ne compte NI les lectures du cache (facturées 10 %) NI ses
+        # écritures (200 % en TTL 1 h). Or tout le dossier — socle, documents
+        # du client, consigne de livrable — part dans le système caché : la
+        # plus grande part de l'entrée d'un chapitre sortait donc de la
+        # facture. Mesuré le 19/12/2026 sur les 26 dossiers produits depuis le
+        # 02/11 : 0,30 € médian sur l'étude de marché (3 %), 0,60 € sur
+        # l'étude de la concurrence (15 %), 1,28 € sur le business plan (25 %,
+        # jusqu'à 1,55 € quand le client joint des documents).
+        totaux = _usage_totaux(getattr(message, "usage", None))
         return StructuredResult(
             payload=charge,
-            input_tokens=int(getattr(usage, "input_tokens", 0) or 0),
-            output_tokens=int(getattr(usage, "output_tokens", 0) or 0),
+            input_tokens=totaux.input_facturable,
+            output_tokens=totaux.output,
             model=effective_alias,
             stop_reason=str(getattr(message, "stop_reason", "") or ""),
-            cache_creation_input_tokens=int(
-                getattr(usage, "cache_creation_input_tokens", 0) or 0
-            ),
-            cache_read_input_tokens=int(
-                getattr(usage, "cache_read_input_tokens", 0) or 0
-            ),
+            cache_creation_input_tokens=totaux.ecritures_cache,
+            cache_read_input_tokens=totaux.lectures_cache,
         )
 
 
