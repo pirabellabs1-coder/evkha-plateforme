@@ -55,6 +55,54 @@ def test_les_multiples_se_comparent_en_unites_de_base() -> None:
     assert "SÉPARÉMENT" in _motif_de_fourchette("4 à 7 kEUR", "4", "7", "kEUR", CLIENT)
 
 
+#: Le chapitre 6 de l'étude de la concurrence `a5478349` (19/12/2026), réduit.
+CHAPITRE_6 = (
+    "| Poste | Entrée de gamme (4 €) | Milieu de gamme (12 €) | Haut de gamme (35 €) |\n"
+    "| --- | --- | --- | --- |\n"
+    "| Total des coûts | 3,16 € | 9,00 € | 23,45 € |\n\n"
+    "| Canal | Prix envisageable |\n| --- | --- |\n"
+    "| Tmall Global | 4 € à 35 € selon gamme |\n\n"
+    "Décision : lancer l'épicerie sèche, à marge brute de 25 % à 33 %.\n"
+)
+
+
+def test_des_valeurs_que_le_chapitre_ecrit_seules_font_ecrire_chaque_variante() -> None:
+    """Sur le code d'avant : « un chiffre unique », pour trois gammes."""
+    from generation.gate import _valeurs_hors_plages
+
+    du_chapitre = _valeurs_hors_plages(CHAPITRE_6)
+    motif = _motif_de_fourchette("4 € à 35 €", "4", "35", "€", set(), du_chapitre)
+
+    assert {(4.0, "eur"), (12.0, "eur"), (35.0, "eur")} <= du_chapitre
+    assert "chaque valeur avec ce qu'elle désigne" in motif
+    assert "valeurs intermédiaires" in motif
+
+
+def test_une_plage_ne_se_prouve_pas_elle_meme() -> None:
+    """CONTRE-ÉPREUVE (règle 2) : 25 % et 33 % ne vivent QUE dans la plage."""
+    from generation.gate import _valeurs_hors_plages
+
+    du_chapitre = _valeurs_hors_plages(CHAPITRE_6)
+    motif = _motif_de_fourchette("25 % à 33 %", "25", "33", "%", set(), du_chapitre)
+
+    assert (25.0, "%") not in du_chapitre and (33.0, "%") not in du_chapitre
+    assert "chiffre unique" in motif and "chaque valeur" not in motif
+
+
+def test_un_attribut_html_n_est_pas_une_valeur_du_chapitre() -> None:
+    """CONTRE-ÉPREUVE (règle 2) : la largeur d'une colonne ne prouve rien."""
+    from generation.gate import _valeurs_hors_plages
+
+    corps = '<td style="width:25%">Marge</td><td style="width:35%">25 % à 35 %</td>'
+    assert _valeurs_hors_plages(corps) == frozenset()
+
+
+def test_le_brief_passe_avant_le_chapitre() -> None:
+    """Contre-épreuve : le motif d'avant reste quand le client donne les valeurs."""
+    motif = _motif_de_fourchette("4 à 7 €", "4", "7", "€", CLIENT, CLIENT)
+    assert "Le client donne ces valeurs SÉPARÉMENT" in motif
+
+
 def test_les_valeurs_du_client_portent_leur_unite(monkeypatch: pytest.MonkeyPatch) -> None:
     """L'extraction elle-même, sur un brief et un document doublés."""
     from generation import documents_client, gate

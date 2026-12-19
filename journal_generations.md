@@ -863,3 +863,20 @@ vérifié sur un dossier réel.
 - Le verdict `keep` n'est posé qu'après **validation d'Évangéline** sur le vrai document livré (règle 7 : le vert des tests ne prouve rien).
 - Un défaut nommé par la cliente ou par le gate qui n'est pas encore corrigé s'enregistre en `blocked` ; l'entrée est réouverte au run suivant pour valider `keep`.
 - Le commentaire est **factuel** : ce qui a été mesuré, quelle classe de défaut a été touchée, quel commit de code a été fait en réponse.
+
+## 2026-12-19 — Rejeu `a5478349` du brief `8f7002ff` (étude de la concurrence, hors espace, sans envoi) après `95e1bfb` et `4ee6774`
+
+- **Ce qui était testé** : le compte des coûts poste par poste (`95e1bfb`) et les plafonds relevés du montant oublié (`4ee6774`, concurrence 4,50 → 5,15 €).
+- **Déroulé** : 10 chapitres sur 10, `done`, 26 minutes, gate `blocked`, aucun envoi. Budget inscrit à la création : 5,15 € — c'est la preuve que `4ee6774` tourne.
+- **Coût** : 4,85 € (4,8498). Le registre tombe juste : somme des postes 4,8498 €, non ventilé 0,0000 €. Ce dossier aurait été coupé à l'ancien plafond de 4,50 €.
+- **Où part l'argent** : rédaction 1,83 € (38 %) ; recherche web 0,84 € ; relecture finale 1,38 € au total, dont 0,55 € de tentatives REFUSÉES et 0,66 € de réécriture ; socle 0,31 € + vérification 0,07 € ; couverture 0,14 € ; CHECK de bloc 0,13 € ; répartition 0,09 € ; réparation QA 0,04 €.
+- **Relecture finale** : 43 anomalies au départ, 39 restantes ; 2 passes ; chapitre 2 réécrit, chapitre 6 retouché, corrections refusées sur les chapitres 1, 4 et 5 ; arrêt « aucun chapitre n'a pu être réécrit ». Elle a dépensé 1,38 € pour lever 4 anomalies.
+- **Gate final** : 3 motifs `fourchette_interdite`, tous au chapitre 6 — « 4 € à 35 € » (deux fois) et « 25 % à 33 % ».
+- **Ce que cela prouve** : le compteur ventile chaque euro et se rapproche de son total, sur un dossier réel. Il ne prouve PAS que le total égale la facture Anthropic : ce rapprochement reste à faire sur la console de facturation.
+- **Défauts nommés** :
+  1. la plage de prix revient au chapitre 6 d'une étude de la concurrence malgré la consigne du 27/09 (plus bas / plus haut / médian) ; la relecture a retouché ce chapitre sans la lever ;
+  2. 40 % de la dépense de relecture part en tentatives refusées (0,55 €) ;
+  3. `chiffres_hors_socle` reste la classe la plus nombreuse des anomalies restantes.
+- **Correctifs en code du défaut 1 (19/12/2026, non déployés, sans génération depuis)** : (a) la relecture finale inscrivait les motifs d'un chapitre RETOUCHÉ comme « consigne déjà donnée » ; un motif qui survivait à la retouche était donc jugé « déjà tenté à l'identique » et le chapitre n'était jamais réécrit — seule une réécriture épuise désormais une consigne, et la retouche ne se tente qu'une fois par chapitre ; (b) le motif disait « un chiffre unique » pour « 4 € à 35 € selon gamme » alors que le chapitre écrit lui-même 4 €, 12 € et 35 € une gamme par colonne : quand les deux bornes vivent seules ailleurs dans le chapitre, le motif demande chaque valeur avec ce qu'elle désigne. « 25 % à 33 % » garde le motif du chiffre unique : ces deux valeurs n'existent que dans la plage.
+- **Autre défaut vu sur ce dossier, non traité** : l'incident « Couverture des demandes NON contrôlée » — 0 demande traitée, toutes « non examinées », pour 0,14 € dépensés.
+- **Verdict** : **blocked**. Le compte est juste ; le document reste bloqué.

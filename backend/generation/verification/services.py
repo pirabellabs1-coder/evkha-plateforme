@@ -107,14 +107,23 @@ def valeurs_du_client(job: GenerationJob) -> frozenset[tuple[float, str]]:
     le motif « Le client donne ces valeurs SÉPARÉMENT », parce que 60 € et 75 €
     figuraient parmi les montants du client (règle 2).
     """
-    from core.numbers import AMOUNT_WITH_UNIT_RE, parse_amount, parse_number  # noqa: PLC0415
-
     from ..documents_client import texte_des_documents  # noqa: PLC0415
     from ..gate import _brief_free_text  # noqa: PLC0415
 
-    texte = "\n\n".join(
+    return valeurs_avec_unite("\n\n".join(
         (_brief_free_text(job), _brief_complet(job), texte_des_documents(job))
-    )
+    ))
+
+
+def valeurs_avec_unite(texte: str) -> frozenset[tuple[float, str]]:
+    """Les valeurs qu'un texte écrit AVEC leur unité, en unités de base.
+
+    La lecture de `valeurs_du_client`, sortie pour servir aussi au texte d'un
+    chapitre (`gate._check_fourchettes`) : une seule façon de lire « 12 € » ou
+    « 33 % », pour le brief comme pour le document (règle 5).
+    """
+    from core.numbers import AMOUNT_WITH_UNIT_RE, parse_amount, parse_number  # noqa: PLC0415
+
     valeurs = {
         (round(montant, 2), famille_d_unite(trouve.group(2)))
         for trouve in AMOUNT_WITH_UNIT_RE.finditer(texte)

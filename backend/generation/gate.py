@@ -1761,6 +1761,7 @@ def _check_fourchettes(
     du_client: frozenset[tuple[float, str]] | None = None
     failures: list[GateFailure] = []
     for section in sections:
+        du_chapitre: frozenset[tuple[float, str]] | None = None
         for f in detecter_fourchettes(
             section.number, section.body,
             deliverable_type=str(job.deliverable_type),
@@ -1773,14 +1774,42 @@ def _check_fourchettes(
                 from .verification.services import valeurs_du_client  # noqa: PLC0415
 
                 du_client = valeurs_du_client(job)
+            if du_chapitre is None:
+                du_chapitre = _valeurs_hors_plages(section.body)
             failures.append(GateFailure(
                 check="fourchette_interdite",
                 chapter_number=f.chapitre,
                 detail=_motif_de_fourchette(
-                    f.extrait, f.borne_basse, f.borne_haute, f.unite, du_client
+                    f.extrait, f.borne_basse, f.borne_haute, f.unite, du_client,
+                    du_chapitre,
                 ),
             ))
     return failures
+
+
+def _valeurs_hors_plages(texte: str) -> frozenset[tuple[float, str]]:
+    """Les valeurs qu'un chapitre écrit SEULES, ses plages retirées.
+
+    Étude de la concurrence `a5478349` (19/12/2026), chapitre 6 : le tableau
+    des coûts porte « Entrée de gamme (4 €) », « Milieu de gamme (12 €) »,
+    « Haut de gamme (35 €) », et trois lignes plus bas le prix envisageable
+    s'écrit « 4 € à 35 € selon gamme ». Les deux bornes sont des valeurs que
+    le chapitre donne lui-même, une par gamme : la plage les résume. Les
+    plages sont retirées avant la lecture, sinon chaque plage se prouverait
+    elle-même (règle 2).
+    """
+    from .checks_evangeline import (  # noqa: PLC0415
+        _FOURCHETTE_MONETAIRE,
+        _FOURCHETTE_POURCENTAGE,
+    )
+    from .verification.services import valeurs_avec_unite  # noqa: PLC0415
+
+    # Les balises d'abord : `<td style="width:25%">` n'est pas une valeur que
+    # le lecteur trouvera dans le chapitre (règle 2, corollaire de la règle 9).
+    sans_plages = re.sub(r"<[^>]*>", " ", texte)
+    for motif in (_FOURCHETTE_MONETAIRE, _FOURCHETTE_POURCENTAGE):
+        sans_plages = motif.sub(" ", sans_plages)
+    return valeurs_avec_unite(sans_plages)
 
 
 # ── Une plage que le client a écrite ─────────────────────────────────────────
@@ -1854,6 +1883,7 @@ def _motif_de_fourchette(
     haute: str,
     unite: str,
     du_client: Collection[tuple[float, str]],
+    du_chapitre: Collection[tuple[float, str]] = (),
 ) -> str:
     """Le motif d'une fourchette, qui dit COMMENT la corriger quand c'est connu.
 
@@ -1873,13 +1903,31 @@ def _motif_de_fourchette(
     # « 7 000 € » (relecture du lot 81).
     facteur = 1.0 if famille == "%" else (parse_amount("1", unite) or 1.0)
     bas, haut = parse_number(basse), parse_number(haute)
-    if bas is not None and haut is not None and {
-        (round(bas * facteur, 2), famille), (round(haut * facteur, 2), famille)
-    } <= set(du_client):
+    bornes = (
+        {(round(bas * facteur, 2), famille), (round(haut * facteur, 2), famille)}
+        if bas is not None and haut is not None
+        else None
+    )
+    if bornes is not None and bornes <= set(du_client):
         return motif + (
             "Le client donne ces valeurs SÉPARÉMENT, chacune pour une variante : "
             "écris chaque valeur avec ce qu'elle désigne (une ligne ou une case "
             "par variante) au lieu de les résumer en plage."
+        )
+    # `a5478349` (19/12/2026) : les bornes ne viennent pas du brief, mais le
+    # chapitre les écrit lui-même une par une ailleurs (« Entrée de gamme
+    # (4 €) », « Haut de gamme (35 €) »). « Un chiffre unique » ne se décide
+    # pas quand il y a trois gammes : la relecture a retouché le chapitre sans
+    # lever le motif. La formule reste conditionnelle — deux valeurs présentes
+    # ailleurs peuvent aussi être une coïncidence, et le motif ne doit pas
+    # affirmer ce qu'il n'a pas lu (règle 2).
+    if bornes is not None and bornes <= set(du_chapitre):
+        return motif + (
+            "Ce chapitre écrit déjà ces deux valeurs SÉPARÉMENT ailleurs. Si "
+            "ce sont les valeurs de variantes distinctes (une gamme, une "
+            "formule, un produit), écris chaque valeur avec ce qu'elle désigne, "
+            "valeurs intermédiaires comprises, au lieu de les résumer en plage ; "
+            "sinon écris la seule valeur retenue."
         )
     return motif + "Le document doit citer un chiffre unique, decide et source, pas une plage."
 

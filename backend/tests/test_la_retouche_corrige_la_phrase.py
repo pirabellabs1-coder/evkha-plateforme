@@ -228,6 +228,37 @@ def test_un_chapitre_deja_retouche_dont_la_note_revient_est_reecrit(
     assert reecrits == [12]
 
 
+def test_un_motif_qui_survit_a_la_retouche_fait_reecrire_le_chapitre(
+    job: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Étude de la concurrence `a5478349` (19/12/2026), chapitre 6.
+
+    La retouche s'applique, le MÊME motif revient à la passe suivante. Sur le
+    code d'avant : « les motifs restants ont déjà été tentés à l'identique »,
+    aucune réécriture, document bloqué avec son budget de correction intact.
+    """
+    _chapitre(job)
+    reecrits = _monter(monkeypatch, [(_note(12),), (_note(12),), ()])
+
+    rapport = controle_final.relire_et_corriger(job, client=_Correcteur(BON))
+
+    assert reecrits == [12], rapport.motif_d_arret
+    assert rapport.chapitres_retouches == [12] and rapport.chapitres_reecrits == [12]
+
+
+def test_un_motif_qui_survit_a_la_reecriture_n_est_pas_retente(
+    job: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Contre-épreuve : une réécriture épuise sa consigne, on ne paie pas deux fois."""
+    _chapitre(job)
+    reecrits = _monter(monkeypatch, [(_note(12),), (_note(12),), (_note(12),)])
+
+    rapport = controle_final.relire_et_corriger(job, client=_Correcteur([]))
+
+    assert reecrits == [12]
+    assert rapport.motif_d_arret == "les motifs restants ont déjà été tentés à l'identique"
+
+
 def test_il_reste_de_quoi_retoucher_quand_il_ne_reste_plus_de_quoi_reecrire(
     job: Any, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -397,6 +428,46 @@ def test_un_chapitre_que_la_note_ne_vise_pas_n_est_pas_reecrit(
     assert reecrits == []
     assert rapport.chapitres_retouches == [13] and rapport.chapitres_reecrits == []
     assert job.chapters.get(chapter_number=12).payload["blocs"][0]["texte"] == PHRASE
+
+
+def test_un_chapitre_hors_sujet_repasse_devant_le_juge_quand_la_note_change(
+    job: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Le 12 est hors sujet, le bloc est rejugé, sa note est reformulée.
+
+    Avec une retouche « tentée » inscrite avant de connaître son issue, le 12
+    partait droit en réécriture à la deuxième passe, sans revoir le juge.
+    """
+    _chapitre(job, 12)
+    _chapitre(job, 13)
+    reecrits = _monter(monkeypatch, [
+        (_note(12), _note(13)),
+        (_note(12, "note reformulée du bloc"), _note(13, "note reformulée du bloc")),
+        (),
+    ])
+    juge = _Juge({13: [RETOUCHE]}, HORS_SUJET)
+
+    controle_final.relire_et_corriger(job, client=juge)
+
+    assert reecrits == [13]
+    assert juge.vus.count(12) == 2
+
+
+def test_une_retouche_annulee_n_ouvre_pas_une_reecriture(
+    job: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Contre-épreuve : la retouche dégrade, elle est annulée, on s'arrête là."""
+    _chapitre(job)
+    reecrits = _monter(monkeypatch, [(_note(12),)])
+    mesures = [{12: 1}, {12: 3}]
+    monkeypatch.setattr(
+        controle_final, "_defauts_par_chapitre",
+        lambda j: mesures.pop(0) if mesures else {12: 1},
+    )
+
+    rapport = controle_final.relire_et_corriger(job, client=_Correcteur(BON))
+
+    assert rapport.corrections_refusees == [12] and reecrits == []
 
 
 @pytest.mark.parametrize("reponse", [

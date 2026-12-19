@@ -578,6 +578,8 @@ def _relire_et_corriger(
 
     #: La consigne donnée à chaque chapitre réécrit, pour ne pas la redonner.
     consignes_donnees: dict[int, list[str]] = {}
+    #: Les chapitres dont la retouche a déjà été tentée dans cette relecture.
+    retouches_tentees: set[int] = set()
     for passe in range(1, max_passes + 1):
         battement(job)
         try:
@@ -671,13 +673,17 @@ def _relire_et_corriger(
             # aux paragraphes justes. Un chapitre déjà retouché dont les motifs
             # reviennent est réécrit — la retouche n'a pas suffi.
             retouche = False
-            if numero not in rapport.chapitres_retouches:
+            if numero not in rapport.chapitres_retouches and numero not in retouches_tentees:
                 essai = _retoucher(job, chapitre, par_chapitre[numero], client=client)
                 if essai.hors_sujet and not essai.appliques:
                     # Rien ne lui est reproché : ni réécriture, ni nouvel
                     # examen tant que la note ne change pas.
                     consignes_donnees[numero] = par_chapitre[numero]
                     continue
+                # APRÈS le hors-sujet : un chapitre que la note ne vise pas
+                # doit repasser devant le juge si la note change, pas partir
+                # droit en réécriture (`f104f4d0`).
+                retouches_tentees.add(numero)
                 retouche = bool(essai.appliques)
             if not retouche and solde < MARGE_DE_BUDGET + RESERVE_DU_REJEU:
                 # Plus de quoi réécrire : on continue, un autre chapitre peut
@@ -704,7 +710,16 @@ def _relire_et_corriger(
                 # était la version incomplète du correctif (règle 4) : trois
                 # autres appelants réécrivent aussi.
                 continue
-            consignes_donnees[numero] = par_chapitre[numero]
+            # Seule une RÉÉCRITURE épuise une consigne. Une retouche change
+            # quelques phrases : si un motif lui survit, il n'a pas été « tenté
+            # à l'identique », il n'a pas été traité — et le chapitre doit
+            # repartir en réécriture à la passe suivante. Étude de la
+            # concurrence `a5478349` (19/12/2026) : le chapitre 6 retouché
+            # gardait ses trois plages, la passe suivante les a jugées « déjà
+            # tentées », et le document est resté bloqué avec 1,50 € de budget
+            # de correction intact.
+            if not retouche:
+                consignes_donnees[numero] = par_chapitre[numero]
             # UNE CORRECTION QUI DÉGRADE EST ANNULÉE. Rejeu `770e44df` : 24
             # anomalies avant la relecture, 26 après — deux des notes restantes
             # venaient de chapitres qu'elle venait de réécrire.
@@ -715,6 +730,11 @@ def _relire_et_corriger(
             ):
                 type(chapitre).objects.filter(pk=chapitre.pk).update(**avant)
                 rapport.corrections_refusees.append(numero)
+                # Une correction annulée épuise sa consigne, retouche comprise :
+                # c'est le comportement d'avant, gardé tel quel — une retouche
+                # qui dégrade n'ouvre pas une réécriture payée de plus, tant que
+                # la note reste la même.
+                consignes_donnees[numero] = par_chapitre[numero]
                 continue
             defauts = apres if apres is not None else defauts
             reecrits_cette_passe.append(numero)
