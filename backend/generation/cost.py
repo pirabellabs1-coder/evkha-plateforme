@@ -704,8 +704,20 @@ def max_tokens_for_job(
 #: valeurs du 25/10/2026 — sauf la stratégie, posée à 6,60 € au lieu de
 #: 6,50 € : un dossier réel a coûté 6,52 € en Sonnet 5, et
 #: `plafonds_sous_calibres` le couperait avant la fin.
+#:
+#: ## Relevés du montant qui n'était pas compté (19/12/2026)
+#:
+#: Décision de l'exploitant. Depuis `95e1bfb` le coût d'un dossier compte le
+#: cache des appels structurés, la vérification du socle et le contrôle de
+#: couverture. La DÉPENSE réelle n'a pas changé ; le compteur, si. Laisser les
+#: plafonds tels quels aurait coupé chaque dossier plus tôt qu'avant, pour la
+#: même facture. Chaque plafond monte donc de l'oubli mesuré sur son livrable
+#: (médian, 26 dossiers) : étude de marché 9,50 → 10,00 €, business plan
+#: 8,00 → 9,60 €, stratégie 6,60 → 7,20 €, concurrence 4,50 → 5,15 €.
+#: `COUT_OBSERVE_MAX_EUR` reste mesuré à l'ANCIEN compteur : c'est un
+#: minorant tant qu'un dossier réel n'a pas été lu au nouveau.
 PLAFOND_PAR_LIVRABLE: dict[str, Decimal] = {
-    DeliverableType.MARKET_STUDY:      Decimal("9.5000"),
+    DeliverableType.MARKET_STUDY:      Decimal("10.0000"),
     # Relevé de 8,00 à 9,50 € le 01/12/2026, sur décision de l'exploitant.
     #
     # Les DEUX études de marché lancées après le retour à Sonnet 5 ont été
@@ -728,9 +740,9 @@ PLAFOND_PAR_LIVRABLE: dict[str, Decimal] = {
     # amputé, déjà payé, que personne ne peut vendre. Le montant reste la
     # décision de la cliente et de personne d'autre — ce fichier ne fait que
     # l'appliquer.
-    DeliverableType.BUSINESS_PLAN:     Decimal("8.0000"),
-    DeliverableType.BUSINESS_STRATEGY: Decimal("6.6000"),
-    DeliverableType.COMPETITOR_STUDY:  Decimal("4.5000"),
+    DeliverableType.BUSINESS_PLAN:     Decimal("9.6000"),
+    DeliverableType.BUSINESS_STRATEGY: Decimal("7.2000"),
+    DeliverableType.COMPETITOR_STUDY:  Decimal("5.1500"),
 }
 
 #: Le modèle sur lequel les plafonds ci-dessus ont été calibrés, et le coût le

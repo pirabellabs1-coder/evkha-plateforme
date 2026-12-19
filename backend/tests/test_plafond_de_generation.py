@@ -107,11 +107,15 @@ from generation.services import _BUDGET_EUR_BY_TYPE
 #
 # L'étude de marché relevée à 9,50 € le 01/12/2026 : à 8,00 €, les deux
 # études lancées depuis le 02/11 ont été coupées à un chapitre de la fin.
+#
+# Relevés le 19/12/2026 du montant que le compteur oubliait avant `95e1bfb`
+# (cache des appels structurés, vérification du socle, couverture) : la
+# dépense réelle est la même, c'est le compte qui a monté.
 DECISION_CLIENTE = {
-    DeliverableType.MARKET_STUDY: Decimal("9.50"),
-    DeliverableType.BUSINESS_PLAN: Decimal("8.00"),
-    DeliverableType.BUSINESS_STRATEGY: Decimal("6.60"),
-    DeliverableType.COMPETITOR_STUDY: Decimal("4.50"),
+    DeliverableType.MARKET_STUDY: Decimal("10.00"),
+    DeliverableType.BUSINESS_PLAN: Decimal("9.60"),
+    DeliverableType.BUSINESS_STRATEGY: Decimal("7.20"),
+    DeliverableType.COMPETITOR_STUDY: Decimal("5.15"),
 }
 
 

@@ -48,21 +48,21 @@ def _depenser(monkeypatch: pytest.MonkeyPatch, montant: str) -> None:
 
 def test_hors_correction_le_plafond_est_celui_de_la_redaction(job: Any) -> None:
     """Contre-épreuve : la rédaction ne peut pas entamer l'enveloppe."""
-    assert cost.plafond_de_depense(job) == Decimal("9.5000")
+    assert cost.plafond_de_depense(job) == Decimal("10.0000")
 
 
 def test_pendant_la_correction_l_enveloppe_s_ajoute(job: Any) -> None:
     with cost.enveloppe_de_correction(job):
-        assert cost.plafond_de_depense(job) == Decimal("12.0000")
-    assert cost.plafond_de_depense(job) == Decimal("9.5000")
+        assert cost.plafond_de_depense(job) == Decimal("12.5000")
+    assert cost.plafond_de_depense(job) == Decimal("10.0000")
 
 
 def test_l_enveloppe_d_un_dossier_ne_sert_pas_a_un_autre(job: Any) -> None:
     from generation.models import GenerationJob
 
-    autre = GenerationJob(deliverable_type=job.deliverable_type, budget_eur=Decimal("9.5"))
+    autre = GenerationJob(deliverable_type=job.deliverable_type, budget_eur=Decimal("10"))
     with cost.enveloppe_de_correction(job):
-        assert cost.plafond_de_depense(autre) == Decimal("9.5000")
+        assert cost.plafond_de_depense(autre) == Decimal("10.0000")
 
 
 def test_le_frein_d_urgence_ne_s_elargit_pas(job: Any, settings: Any) -> None:
@@ -83,7 +83,8 @@ class _Livrable:
 def test_un_dossier_arrive_au_plafond_est_quand_meme_corrige(
     job: Any, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """LE cas des quatre rejeux : 9,57 € dépensés sur 9,50 €.
+    """LE cas des quatre rejeux : 9,57 € dépensés sur 9,50 € — rejoué ici à
+    10,07 € sur le plafond de 10,00 € du 19/12/2026.
 
     Sur le code d'avant : aucune réécriture, « budget du dossier épuisé ».
     """
@@ -92,7 +93,7 @@ def test_un_dossier_arrive_au_plafond_est_quand_meme_corrige(
     from generation import runner as moteur
     from generation.gate import GateFailure
 
-    _depenser(monkeypatch, "9.57")
+    _depenser(monkeypatch, "10.07")
     reecrits: list[int] = []
     plafonds: list[Decimal] = []
     note = GateFailure(
@@ -117,7 +118,7 @@ def test_un_dossier_arrive_au_plafond_est_quand_meme_corrige(
     rapport = controle_final.relire_et_corriger(job)
 
     assert reecrits == [17], rapport.motif_d_arret
-    assert plafonds == [Decimal("12.0000")]
+    assert plafonds == [Decimal("12.5000")]
     assert rapport.motif_d_arret != "budget du dossier épuisé"
 
 
@@ -129,7 +130,7 @@ def test_l_enveloppe_epuisee_arrete_la_correction(
     from generation import runner as moteur
     from generation.gate import GateFailure
 
-    _depenser(monkeypatch, "11.60")
+    _depenser(monkeypatch, "12.10")
     reecrits: list[int] = []
     note = GateFailure(
         check="check_bloc_non_resolu", chapter_number=3, detail="Note du relecteur : ch. 3.",
